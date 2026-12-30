@@ -40,7 +40,7 @@ pub fn main() fails { std.sys.IoError, image.Error } {
             let zoom_ = number(args, 1, 1.8)
             let name = args[0][5..]
             let n = std.num.parse_u64(name) ?? 1
-            let kept = std.sys.Fs.read(".tools/statue-${doodle.statue_of(n)}.bin")?
+            let kept = std.sys.Fs.read(".tools/statue-${n}.bin")?
             let win = doodle.Window { w: (doodle.WIDE * zoom_).to_u64(), h: (doodle.HIGH * zoom_).to_u64(), ox: 0.0, oy: 0.0, zoom: zoom_ }
             let cut = doodle.unpack(kept)
             cut.wind(0)
@@ -81,7 +81,7 @@ pub fn main() fails { std.sys.IoError, image.Error } {
         let high = number(args, 6, doodle.HIGH)
         let none: Vec<u8> = []
         let n = std.num.parse_u64(args[0]) ?? 1
-        let kept = std.sys.Fs.read(".tools/statue-${doodle.statue_of(n)}.bin") ?? none
+        let kept = std.sys.Fs.read(".tools/statue-${n}.bin") ?? none
         let pad = doodle.drawing(args[0], if kept.len() > 28 { doodle.unpack(kept) } else { doodle.Cut.none() })
         let t1 = std.perf.now_ns()
         let win = doodle.Window { w: (wide * zoom).to_u64(), h: (high * zoom).to_u64(), ox: left, oy: top, zoom }

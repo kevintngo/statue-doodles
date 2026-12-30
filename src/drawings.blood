@@ -5,24 +5,15 @@ pub fn drawing(name: str, move cut: Cut) -> Pad {
         "2" => medusa(move cut)
         "3" => dyed(the_dream(move cut), 3)
         "4" => the_lovers(move cut)
-        "5" => the_drowned(move cut)
+        "5" => dyed(the_drowned(move cut), 5)
         "6" => the_gate(move cut)
         "7" => nine_lives(move cut)
         "8" => out_of_her_head(move cut)
         "9" => the_bitten_moon(move cut)
-        "10" => dyed(the_lovers(move cut), 10)
-        "11" => dyed(the_drowned(move cut), 11)
         _ => the_girl(move cut)
     }
 }
 fn dyed(move k: Pad, n: u64) -> Pad {
     k.dye(n)
     k
-}
-pub fn statue_of(n: u64) -> u64 {
-    match n {
-        10 => 4
-        11 => 5
-        _ => n
-    }
 }

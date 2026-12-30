@@ -64,7 +64,7 @@ fn Palette.mixed(q: Palette, c: V3, own: u32) -> V3 {
 pub fn Pad.dye(mut k: Pad, n: u64) {
     let q = palette_of(n)
     k.paper = q.paper
-    if n > 9 { k.shade = 0.30 }
+    if n == 5 { k.shade = 0.30 }
     for m in mut k.marks {
         if m.kind == PASTE || m.kind == FIX || m.kind == BLADE || m.kind == PIN { continue }
         m.color = q.mixed(m.color, m.own)
@@ -86,23 +86,7 @@ fn palette_of(n: u64) -> Palette {
         q.some(WATER, ultra(), rgb(70.0, 132.0, 108.0))
         q.some(WATER, deep_teal(), rgb(118.0, 142.0, 66.0))
     }
-    if n == 10 {
-        q.paper = paint(170.0, 167.0, 164.0)
-        q.whole(0, [rgb(28.0, 27.0, 30.0), rgb(116.0, 16.0, 30.0), rgb(190.0, 24.0, 38.0), rgb(206.0, 44.0, 44.0), rgb(236.0, 214.0, 206.0), rgb(54.0, 56.0, 66.0), rgb(86.0, 90.0, 104.0), rgb(206.0, 206.0, 214.0), rgb(60.0, 68.0, 66.0), rgb(72.0, 84.0, 90.0), rgb(226.0, 220.0, 206.0), rgb(224.0, 218.0, 204.0), rgb(244.0, 240.0, 226.0), rgb(58.0, 50.0, 50.0), rgb(250.0, 248.0, 242.0)])
-        q.some(PETAL, soot(), rgb(242.0, 238.0, 228.0))
-        q.some(BLOOM, paint(150.0, 22.0, 38.0), rgb(186.0, 182.0, 178.0))
-        q.some(BLOOM, oxblood(), rgb(172.0, 168.0, 166.0))
-        q.some(BLOOM, crimson(), rgb(252.0, 250.0, 244.0))
-        q.some(BLOOM, vermilion(), rgb(252.0, 250.0, 244.0))
-        q.some(BLOOM, midnight(), rgb(150.0, 148.0, 152.0))
-        q.some(BLOOM, lilac(), rgb(252.0, 250.0, 244.0))
-        q.some(BLOOM, soot(), rgb(28.0, 27.0, 30.0))
-        q.some(BLOOM, ultra(), rgb(70.0, 74.0, 84.0))
-        q.some(BLOOM, bone(), rgb(250.0, 248.0, 242.0))
-        q.some(BLOOM, fir(), rgb(60.0, 68.0, 66.0))
-        q.some(BLOOM, old_gold(), rgb(196.0, 192.0, 186.0))
-    }
-    if n == 11 {
+    if n == 5 {
         q.paper = paint(34.0, 104.0, 112.0)
         q.whole(0, [rgb(8.0, 26.0, 38.0), rgb(186.0, 62.0, 52.0), rgb(242.0, 108.0, 74.0), rgb(250.0, 150.0, 88.0), rgb(252.0, 212.0, 180.0), rgb(12.0, 44.0, 66.0), rgb(136.0, 212.0, 208.0), rgb(190.0, 224.0, 224.0), rgb(16.0, 72.0, 66.0), rgb(20.0, 84.0, 98.0), rgb(246.0, 200.0, 96.0), rgb(244.0, 196.0, 90.0), rgb(252.0, 234.0, 154.0), rgb(120.0, 78.0, 58.0), rgb(242.0, 244.0, 228.0)])
     }
