@@ -1,0 +1,192 @@
+namespace doodle
+
+const BED: f32 = -160.0
+const COUCH_SIDE: f32 = 128.0
+const COUCH_HEAD: f32 = -196.0
+const COUCH_FOOT: f32 = 905.0
+const COUCH_FLOOR: f32 = -392.0
+
+fn couch_far(p: V3) -> f32 {
+    let mid = (COUCH_HEAD + COUCH_FOOT) * 0.5
+    let long = (COUCH_FOOT - COUCH_HEAD) * 0.5
+    let top = lump_far(block(v3(0.0, mid, BED - 11.0), v3(COUCH_SIDE + 9.0, long + 9.0, 11.0), 4.0, 0.0), p)
+    let lip = lump_far(block(v3(0.0, mid, BED - 28.0), v3(COUCH_SIDE + 3.5, long + 3.5, 6.0), 3.0, 0.0), p)
+    let foot = lump_far(block(v3(0.0, mid, COUCH_FLOOR + 14.0), v3(COUCH_SIDE + 11.0, long + 11.0, 14.0), 3.5, 0.0), p)
+    let body = lump_far(block(v3(0.0, mid, (BED + COUCH_FLOOR) * 0.5), v3(COUCH_SIDE, long, (BED - COUCH_FLOOR) * 0.5 - 4.0), 1.0, 0.0), p)
+    if p.x < -COUCH_SIDE + 14.0 {
+        let wide: f32 = 68.0
+        let u = p.y - COUCH_HEAD - 24.0
+        let u0 = u - wide * (floor(u / wide) + 0.5)
+        let v = p.z - (COUCH_FLOOR + 36.0)
+        let deep = p.x + COUCH_SIDE
+        let arch = pointed(u0, v, 25.0, 88.0)
+        let inner = pointed(u0, v - 4.0, 19.5, 84.0)
+        let small = min(pointed(u0 - 9.6, v - 4.0, 7.6, 40.0), pointed(u0 + 9.6, v - 4.0, 7.6, 40.0))
+        let rx = u0
+        let ry = v - 74.0
+        let ring = sqrt(rx * rx + ry * ry) - 11.0
+        let leaves: f32 = 1.0e6
+        for q in [(4.6f32, 0.0f32), (-4.6, 0.0), (0.0, 4.6), (0.0, -4.6)] { leaves = min(leaves, sqrt((rx - q.0) * (rx - q.0) + (ry - q.1) * (ry - q.1)) - 4.3) }
+        let open_ = min(small, max(leaves, ring))
+        body = smax(body, -max(arch, deep - 4.0), 1.0)
+        body = smax(body, -max(max(inner, open_), deep - 13.0), 1.0)
+    }
+    smin(smin(smin(body, lip, 2.0), foot, 2.0), top, 1.5)
+}
+fn pointed(u: f32, v: f32, w: f32, h: f32) -> f32 {
+    let spring = h - w * 1.55
+    if v < spring { return max(abs(u) - w, -v) }
+    let r = (w * w + (h - spring) * (h - spring)) / (2.0 * w)
+    let x = abs(u) + r - w
+    let y = v - spring
+    sqrt(x * x + y * y) - r
+}
+
+fn lying() -> Vec<Lump> {
+    let b: Vec<Lump> = []
+    let all = torso(poised(-0.62, 0.22, 0.0), 0.88)
+    for i in 0..all.len() - 4 { b.push(all[i]) }
+    b.push(limb(v3(36.0, 436.0, -112.0), 43.0, v3(24.0, 618.0, -58.0), 31.0, 26.0))
+    b.push(limb(v3(24.0, 618.0, -58.0), 31.0, v3(30.0, 826.0, -132.0), 18.0, 16.0))
+    b.push(limb(v3(-36.0, 436.0, -108.0), 44.0, v3(-48.0, 604.0, -20.0), 31.0, 26.0))
+    b.push(limb(v3(-48.0, 604.0, -20.0), 31.0, v3(-42.0, 782.0, -130.0), 18.0, 16.0))
+    b.push(limb(v3(30.0, 834.0, -138.0), 16.0, v3(34.0, 862.0, -92.0), 11.0, 12.0))
+    b.push(limb(v3(-42.0, 790.0, -140.0), 16.0, v3(-46.0, 832.0, -112.0), 11.0, 12.0))
+    b
+}
+fn cushion() -> Vec<Lump> {
+    let b: Vec<Lump> = [ball(v3(-4.0, -78.0, BED + 6.0), v3(122.0, 92.0, 30.0), 10.0), block(v3(-4.0, -78.0, BED + 6.0), v3(108.0, 76.0, 9.0), 9.0, 16.0)]
+    for q in [(-112.0f32, -154.0f32), (104.0, -154.0), (-112.0, -2.0), (104.0, -2.0)] {
+        let c = v3(q.0 - 4.0, q.1, BED + 7.0)
+        b.push(ball(c, v3(7.0, 7.0, 7.0), 3.0))
+    }
+    b
+}
+
+fn hair_loose(at: Frame) -> Hair {
+    let k: Vec<Lock> = []
+    let seed: u32 = 211
+    let up = v3(-0.3, 0.0, 1.0).norm()
+    for q in [(0.10f32, 0.20f32, -6.0f32, 11.5f32, 8.0f32), (-0.13, -0.33, -14.0, 12.0, 7.4), (0.34, 0.56, -16.0, 12.0, 7.6), (-0.38, -0.68, -8.0, 12.4, 7.6), (0.56, 0.84, 2.0, 12.4, 7.0), (-0.62, -0.96, 6.0, 12.4, 7.2)] {
+        let line: Vec<V3> = [cap(q.0 * 0.35, 0.93, q.4 - 2.0), cap(q.0 * 0.62, 0.68, q.4 + 1.0), cap(q.0 * 0.86, 0.42, q.4 + 2.2), cap(q.0, 0.18, q.4 + 2.4)]
+        for i in 1..5 {
+            let t = f(i) / 4.0
+            let a = mix(q.0, q.1, power(t, 1.3))
+            let o = q.4 + 2.2 - 3.6 * t * t
+            line.push(v3(sin(a) * (69.5 + o), mix(-50.0, q.2 - 8.0, t), -86.0 + cos(a) * (86.0 + o) * (1.0 - 0.012 * t)))
+        }
+        let p: Vec<V3> = []
+        for one in line { p.push(at.of(one)) }
+        k.push(lock_along(at, p, q.3, 5.6, 0.50, 1.0, 0.0, up, seed))
+        seed += 1
+    }
+    let heart = at.of(v3(0.0, -44.0, -88.0))
+    for q in [
+        (-0.90f32, 0.34f32, 40.0f32, 66.0f32, -262.0f32, 10.0f32), (-1.10, 0.20, 22.0, 34.0, -318.0, 13.0), (-1.32, 0.30, 2.0, 12.0, -356.0, 15.0), (-1.54, 0.14, -20.0, -14.0, -384.0, 16.0)
+        (-1.78, 0.32, -44.0, -40.0, -350.0, 17.0), (-2.02, 0.16, -68.0, -70.0, -376.0, 17.0), (-2.30, 0.36, -92.0, -98.0, -340.0, 17.0), (-2.60, 0.20, -116.0, -132.0, -362.0, 16.0), (-2.90, 0.30, -138.0, -166.0, -300.0, 12.0)
+    ] {
+        let a = q.0
+        let p: Vec<V3> = [at.of(cap(a * 0.50, min(q.1 + 0.55, 0.96), 5.0)), at.of(cap(a * 0.80, q.1 + 0.28, 7.0)), at.of(cap(a, q.1, 7.0))]
+        let backs: Vec<V3> = []
+        for one in p { backs.push(one.sub(heart).norm()) }
+        let side = p[2]
+        let up_ = v3(-0.25, 0.0, 1.0).norm()
+        p.push(v3(mix(side.x, -96.0, 0.45), mix(side.y, q.2, 0.45), mix(side.z, BED + 34.0, 0.72)))
+        backs.push(backs[2].lerp(up_, 0.62).norm())
+        p.push(v3(-103.0, q.2 + 2.0, BED + 31.0))
+        backs.push(up_)
+        p.push(v3(-COUCH_SIDE - 13.0, q.2, BED + 6.0))
+        backs.push(v3(-0.84, 0.0, 0.54))
+        for i in 1..5 {
+            let t = f(i) / 4.0
+            let wave = 9.0 * sin(t * 5.2 + q.2 * 0.012) * step(0.0, 0.5, t)
+            p.push(v3(-COUCH_SIDE - 17.0 + 3.0 * t, mix(q.2, q.3, power(t, 1.4)) + wave, mix(BED - 4.0, q.4, t)))
+            backs.push(v3(-1.0, 0.0, 0.05).norm())
+        }
+        k.push(lock_laid(p, backs, q.5, 7.0, 0.62, 1.0, seed))
+        seed += 1
+    }
+    for q in [(1.05f32, 0.22f32, 66.0f32), (1.40, 0.10, 40.0), (1.80, 0.20, 0.0), (2.20, 0.30, -50.0), (2.70, 0.30, -110.0)] {
+        let side = at.of(cap(q.0, q.1, 7.0))
+        k.push(lock_along(at, [
+            at.of(cap(q.0 * 0.55, min(q.1 + 0.52, 0.96), 5.0)), at.of(cap(q.0 * 0.85, q.1 + 0.26, 7.0)), side, side.add(v3(16.0, 6.0, -34.0)), v3(96.0, q.2, BED + 26.0), v3(118.0, q.2 + 26.0, BED + 14.0)
+        ], 16.0, 7.4, 0.55, 1.0, 0.6, up, seed))
+        seed += 1
+    }
+    Hair { locks: k, at }
+}
+
+fn field_round(lo: V3, hi: V3, cell: f32, lumps: [Lump], couch: bool) -> Field needs { std.tasks.Tasks } {
+    let nx = ((hi.x - lo.x) / cell).to_u64() + 2
+    let ny = ((hi.y - lo.y) / cell).to_u64() + 2
+    let nz = ((hi.z - lo.z) / cell).to_u64() + 2
+    let v = Vec.filled<f32>(nx * ny * nz, 0.0)
+    std.tasks.par_for_chunks_mut(mut v, nx * ny, { l, mut slab_ =>
+        let z = lo.z + f(l) * cell
+        for j in 0..ny { for i in 0..nx {
+            let p = v3(lo.x + f(i) * cell, lo.y + f(j) * cell, z)
+            let d: f32 = 1.0e6
+            for one in lumps { d = smin(d, lump_far(one, p), one.soft) }
+            if couch { d = min(d, lump_far(block(v3(0.0, (COUCH_HEAD + COUCH_FOOT) * 0.5, (BED + COUCH_FLOOR) * 0.5), v3(COUCH_SIDE + 9.0, (COUCH_FOOT - COUCH_HEAD) * 0.5 + 9.0, (BED - COUCH_FLOOR) * 0.5), 5.0, 0.0), p)) }
+            slab_[j * nx + i] = d
+        } }
+    })
+    Field { lo, cell, nx, ny, nz, v }
+}
+
+fn sleeper(cell: f32, frames: u64) -> Scene needs { std.tasks.Tasks } {
+    let m = Mesh.new()
+    let own = frame(V3 {}, 1.0, 0.0, 0.0, 0.0)
+    let at = poised(-0.62, 0.22, 0.0)
+    m.join(head_mesh(0.0, cell * 0.8), at, 0)
+    m.join(carved_hair(hair_loose(at), at, cell), own, 1)
+    let body = lying()
+    let chest: Vec<Lump> = []
+    for q in torso(at, 0.88) { if q.a.y < 480.0 { chest.push(q) } }
+    m.join(dressed(carve(Shape { kind: 3, head: Head.none(), hair: bald(), lumps: chest }, v3(-122.0, -34.0, -176.0), v3(122.0, 330.0, -30.0), cell * 1.1)), own, 99)
+    m.join(carve(Shape { kind: 6, head: Head.none(), hair: bald(), lumps: [] }, v3(-COUCH_SIDE - 16.0, COUCH_HEAD - 14.0, COUCH_FLOOR - 4.0), v3(COUCH_SIDE + 16.0, COUCH_FOOT + 14.0, BED + 5.0), cell * 1.15), own, 3)
+    m.join(carve(Shape { kind: 1, head: Head.none(), hair: bald(), lumps: cushion() }, v3(-140.0, -186.0, BED - 40.0), v3(140.0, 30.0, BED + 46.0), cell * 1.3), own, 4)
+    let w: u64 = 300
+    let gap = 819.0 / f(w - 1)
+    let down: f32 = 2.7
+    let h = (560.0 / down).to_u64()
+    let start: Vec<V3> = []
+    let holds: Vec<Hold> = []
+    for j in 0..h {
+        let s = f(j) * down
+        for i in 0..w {
+            let y = 236.0 + f(i) * gap * 0.80
+            let q = f(i) / f(w) * 58.0 + 2.0 * noise1(f(i) * 0.02, 1701) + 0.5 * sin(s * 0.01)
+            start.push(v3(132.0 - s, y + 14.0 * noise1(s * 0.01, 1702), 46.0 + 6.0 * sin(q) + 3.0 * noise2(f(i) * 0.04, s * 0.02, 1703)))
+        }
+    }
+    for i in 0..w { let q = start[i]; holds.push(Hold { at: i, to: v3(126.0, q.y, BED + 3.0) }) }
+    let cloth = Weave { w, h, closed: false, start, across: Vec.filled<f32>(h, gap), down, holds, stiff: 110.0, rough: 0.55, thick: 2.6, pull: v3(0.0, 0.0, -1.0) }
+    let hung = cloth.fall(field_round(v3(-420.0, 120.0, -470.0), v3(160.0, 1010.0, 90.0), 3.6, body, true), 0.0, frames, 10)
+    let times: u64 = if cell > 1.0 { 1 } else { 3 }
+    let (p, fw, fh) = finer(eased(hung, w, h, false, 7), w, h, false, times)
+    m.join(slab(p, fw, fh, false, 4.0, 2.8), own, 4)
+    let right = Arm { top: v3(-90.0, 172.0, -106.0), elbow: v3(-124.0, 296.0, -112.0), wrist: v3(-52.0, 336.0, -50.0), way: v3(0.93, -0.30, 0.12), palm: v3(0.10, 0.05, -1.0) }
+    let left = Arm { top: v3(90.0, 172.0, -106.0), elbow: v3(120.0, 300.0, -108.0), wrist: v3(56.0, 326.0, -61.0), way: v3(-0.93, -0.30, 0.12), palm: v3(-0.10, 0.05, -1.0) }
+    m.join(hand_mesh(0.018 * cell, 0.02), right.hand_at(54.0), 0)
+    m.join(hand_mesh(0.018 * cell, 0.0), left.hand_at(54.0), 0)
+    for a in [right, left] {
+        let lumps: Vec<Lump> = [limb(a.top, 23.0, a.elbow, 19.0, 0.0), limb(a.elbow, 19.0, a.wrist.go(a.wrist.sub(a.elbow).norm(), 4.0), 11.5, 14.0), ball(V3 {}, v3(1.0, 1.0, 1.0), 0.0)]
+        m.join(carve(Shape { kind: 4, head: Head.none(), hair: bald(), lumps }, v3(-160.0, 130.0, -150.0), v3(160.0, 370.0, 10.0), cell * 1.2), own, 3)
+    }
+    let k: f32 = 1.06
+    let b_ = 0.40f32
+    let bed = Frame { x: v3(0.0, -sin(b_), -cos(b_)), y: v3(1.0, 0.0, 0.0), z: v3(0.0, -cos(b_), sin(b_)), o: v3(226.0, 1218.0, 0.0), size: k }
+    let all = Mesh.new()
+    all.join(m, bed, 99)
+    for i in 0..all.s.len() { all.s[i] = m.s[i] }
+    let faces: Vec<V3> = [v3(bed.of(at.of(v3(0.0, 0.0, -10.0))).x, bed.of(at.of(v3(0.0, 0.0, -10.0))).y, 92.0)]
+    let b = aged(move all, k, faces, 1.0, cell)
+    b.rifts = [
+        Rift { at: v3(348.0, 1392.0, 0.0), n: v3(0.92, 0.32, 0.20).norm(), far: 96.0, wide: 0.72, seed: 1711 }
+        Rift { at: v3(716.0, 1318.0, 0.0), n: v3(0.56, 0.80, 0.20).norm(), far: 150.0, wide: 0.72, seed: 1721 }
+        Rift { at: v3(1010.0, 1400.0, 0.0), n: v3(-0.80, 0.56, 0.20).norm(), far: 110.0, wide: 0.60, seed: 1731 }
+        Rift { at: v3(170.0, 1240.0, 0.0), n: v3(0.70, 0.66, 0.26).norm(), far: 46.0, wide: 0.40, seed: 1741 }
+    ]
+    Scene { b, small: k, faces, quiet: 0.9, at: v2(0.0, 960.0), size: v2(1200.0, 640.0), room: studio(), cloth: [], cw: 0, ch: 0, note: "" }
+}

@@ -1,0 +1,147 @@
+namespace doodle
+
+@derive(Copy)
+pub struct Rub {
+    pub turn: f32 = 0.6
+    pub gap: f32 = 0.62
+    pub rag: f32 = 4.0
+    pub bow: f32 = 0.035
+    pub drift: f32 = 0.05
+    pub patch: f32 = -2.0
+    pub lift: f32 = 0.10
+    pub long: f32 = 170.0
+}
+
+pub fn inside(shapes: [Vec<V2>], p: V2) -> bool {
+    let odd = false
+    for s in shapes {
+        let n = s.len()
+        for i in 0..n {
+            let a = s[i]
+            let b = s[if i + 1 < n { i + 1 } else { 0 }]
+            if (a.y <= p.y) != (b.y <= p.y) && p.x < a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y) { odd = !odd }
+        }
+    }
+    odd
+}
+
+pub fn box_of(shapes: [Vec<V2>]) -> (V2, V2) {
+    let a = v2(100000.0, 100000.0)
+    let b = v2(-100000.0, -100000.0)
+    for s in shapes {
+        for q in s {
+            a = v2(min(a.x, q.x), min(a.y, q.y))
+            b = v2(max(b.x, q.x), max(b.y, q.y))
+        }
+    }
+    (a, b)
+}
+
+pub fn Pad.scrub(mut k: Pad, shapes: [Vec<V2>], s: Stick, how: Rub) {
+    let along = aim(how.turn, 1.0)
+    let across = along.side()
+    let turned: Vec<Vec<V2>> = []
+    let lo: f32 = 100000.0
+    let hi: f32 = -100000.0
+    for one in shapes {
+        let t: Vec<V2> = []
+        for q in one {
+            let y = q.dot(across)
+            t.push(v2(q.dot(along), y))
+            lo = min(lo, y)
+            hi = max(hi, y)
+        }
+        turned.push(t)
+    }
+    let mood = k.luck.seed()
+    let slope = k.luck.sway(how.drift)
+    let y = lo + s.wide * k.luck.span(0.1, 0.4)
+    let row: u64 = 0
+    while y < hi {
+        let gap = s.wide * how.gap * k.luck.span(0.72, 1.3)
+        slope = slope * 0.86 + k.luck.sway(how.drift) * 0.4
+        let cuts: Vec<f32> = []
+        for t in turned { for c in crossings(t, y) { cuts.push(c) } }
+        sort_few(mut cuts)
+        let i: u64 = 0
+        while i + 1 < cuts.len() {
+            let from = cuts[i]
+            let to = cuts[i + 1]
+            let open = false
+            let start: f32 = 0.0
+            let x = from
+            while x <= to {
+                let q = along.mul(x).go(across, y)
+                let free = !k.taken(q.x, q.y) && (how.patch < -1.5 || noise2(x * 0.0045, y * 0.013, mood) + noise2(x * 0.012, y * 0.06, mood ^ 5) * 0.5 > how.patch)
+                if free && !open {
+                    open = true
+                    start = x
+                }
+                if open && (!free || x + 3.0 > to) {
+                    open = false
+                    if x - start > 3.0 { k.leg(along, across, start, x, y, slope, gap, row % 2 == 0, s, how) }
+                }
+                x += 3.0
+            }
+            i += 2
+        }
+        y += gap
+        row += 1
+    }
+}
+
+fn Pad.leg(mut k: Pad, along: V2, across: V2, x0: f32, x1: f32, y: f32, slope: f32, gap: f32, back: bool, s: Stick, how: Rub) {
+    let a = x0 - k.luck.miss(how.rag)
+    let b = x1 + k.luck.miss(how.rag)
+    let at = a
+    while at < b - 1.0 {
+        let to = b
+        if b - at > how.long {
+            to = at + how.long * k.luck.span(0.55, 1.0)
+            if b - to < how.long * 0.25 { to = b }
+        }
+        let far = to - at
+        let bow = far * how.bow * k.luck.span(0.5, 1.4)
+        let steps = umax((far / 3.0).to_u64(), 3)
+        let path: Vec<V2> = []
+        for i in 0..steps + 1 {
+            let t = f(i) / f(steps)
+            let u = if back { 1.0 - t } else { t }
+            let x = mix(at, to, u)
+            path.push(along.mul(x).go(across, y + (x - (x0 + x1) * 0.5) * slope - bow * 4.0 * u * (1.0 - u)))
+        }
+        let lifts = k.luck.often(how.lift)
+        if !lifts {
+            let side: f32 = if back { -1.0 } else { 1.0 }
+            let last = path[path.len() - 1]
+            path.push(last.go(along, side * gap * 0.32).go(across, gap * 0.22))
+            path.push(last.go(along, side * gap * 0.30).go(across, gap * 0.62))
+        }
+        let hold = 1.0 + noise2(path[0].x * 0.013, path[0].y * 0.013, 77) * 0.25
+        let st = Stick { press: s.press * hold * k.luck.span(0.9, 1.1), land: 3.0, lift: if lifts { 22.0 } else { 3.0 }, ..s }
+        k.trace(path, st)
+        at = if to < b { to - k.luck.span(4.0, 16.0) } else { b }
+    }
+}
+fn sort_few(mut cuts: Vec<f32>) {
+    for i in 1..umax(cuts.len(), 1) {
+        let v = cuts[i]
+        let j = i
+        while j > 0 && cuts[j - 1] > v {
+            cuts[j] = cuts[j - 1]
+            j -= 1
+        }
+        cuts[j] = v
+    }
+}
+
+pub fn blob(c: V2, rx: f32, ry: f32, turn: f32, uneven: f32, seed: u32) -> Vec<V2> {
+    let out: Vec<V2> = []
+    let n = umax((max(rx, ry) * 2.2).to_u64(), 14)
+    for i in 0..n {
+        let a = f(i) / f(n) * TAU
+        let r = 1.0 + noise2(cos(a) * 0.9 + 5.0, sin(a) * 0.9, seed) * uneven + noise2(cos(a) * 2.4, sin(a) * 2.4 + 9.0, seed) * uneven * 0.4
+        out.push(c.add(v2(cos(a) * rx * r, sin(a) * ry * r).turn(turn)))
+    }
+    out
+}

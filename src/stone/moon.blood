@@ -1,0 +1,169 @@
+namespace doodle
+
+const MOON_R: f32 = 100.0
+const RIND: f32 = 15.0
+
+fn moon_pits() -> Vec<Lump> {
+    let k: Vec<Lump> = []
+    let d = dice(10101)
+    for i in 0..420 {
+        let z = d.sway(1.0)
+        let a = d.span(0.0, TAU)
+        let r = sqrt(1.0 - z * z)
+        let big = if i < 13 { d.span(14.0, 27.0) } else if i < 80 { d.span(6.0, 13.0) } else { d.span(1.7, 5.6) }
+        let n = v3(r * cos(a), z, r * sin(a))
+        k.push(Lump { kind: BALL, a: n, b: V3 {}, ra: big, rb: big * d.span(0.15, 0.27) * mix(1.0, 0.52, step(9.0, 20.0, big)), seed: i.to_u32() })
+    }
+    k
+}
+fn moon_rough(s: Shape, n: V3) -> f32 {
+    let h: f32 = 0.0
+    for q in s.lumps {
+        let c = n.dot(q.a)
+        let reach = q.ra * 1.5 / MOON_R
+        if c < 1.0 - reach * reach * 0.55 { continue }
+        let far = sqrt(max(2.0 - 2.0 * c, 0.0)) * MOON_R / q.ra * (1.0 + 0.10 * noise3(n.x * 9.0, n.y * 9.0, n.z * 9.0, 10201 + q.seed))
+        if far > 1.5 { continue }
+        let bowl = if far < 1.0 { -q.rb * (1.0 - far * far * far) } else { 0.0 }
+        let rim_ = q.rb * 0.46 * std.f32.exp(-power((far - 1.0) / 0.17, 2.0))
+        let peak = if q.ra > 14.0 { q.rb * 0.5 * std.f32.exp(-far * far * 28.0) } else { 0.0 }
+        h += bowl + rim_ + peak
+    }
+    h
+}
+fn mouth_far(n: V3) -> f32 {
+    let w = n.add(v3(at3(n, 3.0, 10301), at3(n, 3.0, 10302), at3(n, 3.0, 10303)).mul(0.14)).add(v3(at3(n, 11.0, 10304), at3(n, 11.0, 10305), at3(n, 11.0, 10306)).mul(0.045)).norm()
+    let a = v3(0.22, 0.02, 0.97).norm()
+    let b = v3(-0.50, -0.30, 0.81).norm()
+    let da = w.sub(a).len() - 0.92
+    let db = w.sub(b).len() - 0.72
+    max(da, -db) * MOON_R
+}
+fn moon_far(s: Shape, p: V3) -> f32 {
+    let r = p.len()
+    if r < 40.0 { return 48.0 - r }
+    let n = p.mul(1.0 / r)
+    let near = r - MOON_R
+    if near > 14.0 { return near - 5.0 }
+    let open = mouth_far(n)
+    let (net, _) = seams(n.mul(3.1).add(v3(at3(n, 4.0, 10341), at3(n, 4.0, 10342), at3(n, 4.0, 10343)).mul(0.22)), 10344)
+    let rift = step(0.050, 0.012, net) * step(34.0, 4.0, open) * step(-0.1, 0.25, at3(n, 2.4, 10345) + step(16.0, 4.0, open) * 0.4)
+    let out_ = near + 5.0 * rift - moon_rough(s, n) - 1.6 * cloud3(n, 3.2, 10311, 4) * 2.0 - 0.5 * noise3(n.x * 26.0, n.y * 26.0, n.z * 26.0, 10316)
+    let in_ = (MOON_R - RIND + 3.4 * noise3(n.x * 6.0, n.y * 6.0, n.z * 6.0, 10321)) - r
+    let d = max(out_ * 0.8, in_)
+    let cut_ = open * 0.72
+    let break_ = facet(p, 9.0, 10331) * 1.6 + facet(p, 3.6, 10332) * 0.7
+    smax(d, -(cut_ - break_ * 0.8), 0.4)
+}
+
+fn Mesh.spike(mut m: Mesh, foot: V3, way: V3, r: f32, long: f32, turn: f32, lean: f32, tip: f32, stuff: u32) {
+    let (a0, b0) = basis(way)
+    let a = a0.mul(cos(turn)).go(b0, sin(turn))
+    let b = b0.mul(cos(turn)).go(a0, -sin(turn))
+    let low: Vec<V3> = []
+    let top: Vec<V3> = []
+    let end = foot.go(way, long + tip).go(a, lean * r)
+    for i in 0..6 {
+        let q = f(i) / 6.0 * TAU
+        let w = r * (if i % 2 == 0 { 1.0 } else { 0.90 })
+        let o = a.mul(cos(q) * w).go(b, sin(q) * w)
+        low.push(foot.add(o))
+        top.push(foot.add(o).go(way, long * (if i % 2 == 0 { 1.0 } else { 0.93 }) + lean * r * 0.5 * cos(q)))
+    }
+    for i in 0..6 {
+        let j = (i + 1) % 6
+        m.flat_tri(low[i], low[j], top[j], foot, stuff)
+        m.flat_tri(low[i], top[j], top[i], foot, stuff)
+        m.flat_tri(top[i], top[j], end, foot, stuff)
+        m.flat_tri(low[j], low[i], foot, foot.go(way, 1.0), stuff)
+    }
+}
+fn Mesh.flat_tri(mut m: Mesh, a: V3, b: V3, c: V3, inside_: V3, stuff: u32) {
+    let n = b.sub(a).cross(c.sub(a)).norm()
+    let mid = a.add(b).add(c).mul(1.0 / 3.0)
+    let turned = n.dot(mid.sub(inside_)) < 0.0
+    if turned { n = n.mul(-1.0) }
+    let base = m.p.len().to_u32()
+    for q in [a, b, c] { m.p.push(q); m.n.push(n); m.s.push(stuff); m.k.push(Wear {}) }
+    m.tri.push(if turned { Face { a: base, b: base + 2, c: base + 1 } } else { Face { a: base, b: base + 1, c: base + 2 } })
+}
+fn crystals() -> Mesh {
+    let m = Mesh.new()
+    let d = dice(10401)
+    let count: u64 = 3900
+    for i in 0..count {
+        let z = 1.0 - 2.0 * (f(i) + 0.5) / f(count)
+        let a = f(i) * 2.399963
+        let r = sqrt(1.0 - z * z)
+        let n = v3(r * cos(a), z, r * sin(a)).add(v3(d.sway(0.022), d.sway(0.022), d.sway(0.022))).norm()
+        if n.z > 0.80 { continue }
+        let open = mouth_far(n)
+        if open < 3.0 && n.z > 0.0 { continue }
+        let big = d.roll()
+        let size = if big > 0.93 { d.span(5.4, 9.4) } else if big > 0.5 { d.span(3.0, 5.0) } else { d.span(2.0, 3.2) }
+        let lean = v3(d.sway(0.42), d.sway(0.42), d.sway(0.42))
+        let way = n.mul(-1.0).add(lean).norm()
+        let foot = n.mul(MOON_R - RIND + 3.6)
+        let long = size * d.span(1.1, 2.5) * step(0.0, 16.0, open + 5.0)
+        m.spike(foot, way, size, max(long, 1.4), d.span(0.0, TAU), d.sway(0.34), size * d.span(1.0, 1.5), CRYSTAL)
+    }
+    m
+}
+fn chunk_far(s: Shape, p: V3) -> f32 {
+    let c = s.lumps[0].a
+    let q = p.sub(c)
+    let d = moon_rock(s, p)
+    let e: f32 = -99.0
+    for i in 1..s.extra { e = max(e, q.dot(s.lumps[i].a) - s.lumps[i].ra + facet(p, 9.0, 10501) * 2.6 + facet(p, 4.0, 10502) * 1.0) }
+    smax(d, e, 0.4)
+}
+fn moon_rock(s: Shape, p: V3) -> f32 {
+    let r = p.len()
+    let n = p.mul(1.0 / max(r, 0.001))
+    let out_ = r - MOON_R - 1.6 * cloud3(n, 3.2, 10311, 4) * 2.0 - 0.8 * noise3(n.x * 12.0, n.y * 12.0, n.z * 12.0, 10316)
+    max(out_ * 0.8, (MOON_R - RIND + 3.4 * noise3(n.x * 6.0, n.y * 6.0, n.z * 6.0, 10321)) - r)
+}
+
+fn moon_statue(cell: f32) -> Scene needs { std.tasks.Tasks } {
+    let k: f32 = 3.0
+    let own = frame(V3 {}, 1.0, 0.0, 0.0, 0.0)
+    let m = Mesh.new()
+    let b0 = v3(-114.0, -114.0, -114.0)
+    m.join(carve(Shape { kind: 18, head: Head.none(), hair: bald(), lumps: moon_pits() }, b0, v3(114.0, 114.0, 114.0), cell * 0.66), own, CRUST)
+    m.join(crystals(), own, CRYSTAL)
+    let d = dice(10601)
+    for q in [(v3(0.55, -0.30, 0.78), v3(128.0, -96.0, 40.0), 0.95f32, 31.0f32, 2.35f32), (v3(0.62, 0.20, 0.75), v3(150.0, -30.0, 30.0), 0.80, 22.0, 2.75), (v3(0.20, 0.60, 0.77), v3(118.0, 92.0, 40.0), 0.95, 29.0, 2.55), (v3(-0.10, 0.72, 0.68), v3(68.0, 136.0, 50.0), 0.85, 20.0, 2.2), (v3(0.40, 0.0, 0.9), v3(152.0, 34.0, 44.0), 0.66, 17.0, 3.3)] {
+        let n = q.0.norm()
+        let c = n.mul(MOON_R - 7.0)
+        let l: Vec<Lump> = [ball(c, V3 {}, 0.0)]
+        let (a, b) = basis(n)
+        let sides: u64 = 7 + d.pick(3)
+        for i in 0..sides {
+            let t = (f(i) + d.sway(0.36)) / f(sides) * TAU
+            l.push(Lump { kind: BALL, a: a.mul(cos(t)).go(b, sin(t)).go(n, d.sway(0.55)).norm(), b: V3 {}, ra: q.3 * d.span(0.55, 1.15) })
+        }
+        let r = v3(48.0, 48.0, 48.0)
+        let extra = l.len()
+        let one = Shape { kind: 19, head: Head.none(), hair: bald(), lumps: l, extra }
+        let bit = carve(one, c.sub(r), c.add(r), cell * 0.62)
+        bit.k = [Wear { ridge: 1.0, soak: bit.p[i].len(), seep: bit.n[i].dot(bit.p[i].norm()) } for i in 0..bit.p.len()]
+        let near = Mesh.new()
+        near.join(bit, own, CRUST)
+        let tries = (q.3 * 5.0).to_u64()
+        for i in 0..tries {
+            let o = aim(f(i) * 2.399963, q.3 * 0.78 * sqrt((f(i) + 0.5) / f(tries)))
+            let foot = c.go(a, o.x).go(b, o.y).norm().mul(MOON_R - RIND + 3.4)
+            if chunk_far(one, foot.mul(1.03)) > -1.2 { continue }
+            let size = d.span(2.0, 5.2)
+            near.spike(foot, n.mul(-1.0).add(v3(d.sway(0.40), d.sway(0.40), d.sway(0.40))).norm(), size, size * d.span(1.0, 2.1), d.span(0.0, TAU), d.sway(0.3), size * 1.2, SLIVER)
+        }
+        let f0 = frame(V3 {}, q.2, q.4, d.sway(0.5), d.sway(1.2))
+        m.join(near, Frame { o: q.1.sub(f0.of(c)), ..f0 }, 99)
+    }
+    let whole = Mesh.new()
+    whole.join(m, frame(v3(590.0, 560.0, 0.0), k, 0.0, 0.0, 0.0), 99)
+    let faces: Vec<V3> = []
+    let b = block_of(move whole)
+    b.clear = true
+    Scene { b, small: k, faces, quiet: 0.0, at: v2(265.0, 150.0), size: v2(900.0, 930.0), room: studio(), cloth: [], cw: 0, ch: 0, note: "", shiny: true }
+}

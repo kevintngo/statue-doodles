@@ -1,0 +1,91 @@
+namespace doodle
+
+fn gorgon_far(s: Shape, p: V3) -> f32 {
+    let d = min(s.head.far(s.hair.at.back(p)), s.hair.far(p))
+    for one in s.lumps { d = smax(d, -lump_far(one, p) - tear(p) * 0.45, one.soft) }
+    d
+}
+fn bust_far(s: Shape, p: V3) -> f32 {
+    let n = s.lumps.len() - 2
+    let d = gown_on(s.lumps[0..n], p)
+    if d > 14.0 { return d }
+    for i in n..n + 2 { let q = s.lumps[i]; d = smax(d, (p.sub(q.a).dot(q.b) + tear(p) * 0.8) * 0.8, 0.9) }
+    d
+}
+
+fn hair_swept(at: Frame) -> Hair {
+    let k: Vec<Lock> = []
+    let seed: u32 = 2071
+    for side in 0..2 {
+        let s: f32 = if side == 0 { -1.0 } else { 1.0 }
+        for q in [(0.36f32, 0.33f32, 0.02f32, 66.0f32, 11.0f32, 5.0f32), (0.50, 0.45, 0.14, 84.0, 13.0, 6.6), (0.64, 0.58, 0.28, 92.0, 14.0, 7.2), (0.77, 0.71, 0.42, 96.0, 15.0, 7.0), (0.88, 0.84, 0.58, 98.0, 16.0, 6.4), (0.97, 0.94, 0.76, 98.0, 16.0, 5.4)] {
+            let o = q.5
+            k.push(lock(at, [
+                cap(0.03 * s, q.0, o * 0.6), cap(0.42 * s, q.0 + 0.015, o + 1.4), cap(0.86 * s, q.1, o + 2.4), cap(1.34 * s, mix(q.1, q.2, 0.52), o + 2.4)
+                cap(1.86 * s, q.2, o + 1.6), v3(sin(2.28 * s) * 72.0, 8.0 + q.3 * 0.16, -92.0 + cos(2.28) * 84.0), v3(sin(2.52 * s) * 56.0, q.3 * 0.62, -96.0 + cos(2.52) * 70.0), v3(sin(2.66 * s) * 40.0, q.3, -98.0 + cos(2.66) * 58.0)
+            ], q.4, 7.0, 0.46, 2.0, 0.0, seed))
+            seed += 1
+        }
+        k.push(lock(at, [cap(0.80 * s, 0.30, 6.0), cap(1.02 * s, 0.16, 7.0), v3(68.0 * s, 0.0, -50.0), v3(66.0 * s, 34.0, -48.0), v3(58.0 * s, 62.0, -52.0), v3(56.0 * s, 86.0, -58.0)], 5.4, 4.0, 0.42, 1.0, 0.0, seed))
+        seed += 1
+    }
+    Hair { locks: k, at }
+}
+
+fn weeping(q: V3) -> f32 {
+    if q.z < -60.0 || q.y < 6.0 || q.y > 92.0 { return 0.0 }
+    let m: f32 = if q.x < 0.0 { -1.0 } else { 1.0 }
+    let x = abs(q.x)
+    let sum: f32 = 0.0
+    for t in [(33.0f32, 17.0f32, 74.0f32, 3.4f32, 1.25f32, 0.62f32), (39.0, 16.0, 58.0, 2.1, 1.1, 0.42), (26.0, 15.8, 44.0, 1.9, 1.0, 0.36), (45.5, 12.4, 38.0, 1.6, 0.85, 0.30), (30.0, 17.0, 30.0, 1.4, 0.9, 0.30), (21.5, 13.0, 22.0, 1.1, 0.7, 0.2)] {
+        let long = t.2 * (if m > 0.0 { 1.0 } else { 0.78 })
+        let far = (q.y - t.1) / long
+        if far < -0.04 || far > 1.0 { continue }
+        let line = t.0 - (t.0 - 9.0) * t.5 * power(max(far, 0.0), 1.7) * (long / 62.0) + 1.1 * noise1(q.y * 0.075 + t.0 * m, 2101) + 0.45 * noise1(q.y * 0.27 + t.0, 2102)
+        let wide = t.3 * mix(1.15, 0.42, max(far, 0.0)) * (1.0 + 0.35 * noise1(q.y * 0.12 + t.0 * 3.0 * m, 2103))
+        let d = (x - line) / wide
+        sum = max(sum, std.f32.exp(-d * d) * t.4 * step(-0.04, 0.02, far) * step(1.0, 0.62, far))
+    }
+    sum
+}
+
+fn gorgon(cell: f32) -> Scene needs { std.tasks.Tasks } {
+    let k: f32 = 2.85
+    let own = frame(V3 {}, 1.0, 0.0, 0.0, 0.0)
+    let at = poised(-0.26, 0.15, 0.12)
+    let bites: Vec<Lump> = []
+    let s = Shape { kind: 7, head: Head.new(0.0), hair: hair_swept(at), lumps: bites }
+    let top = carve(s, v3(-116.0, -146.0, -206.0), v3(116.0, 112.0, 34.0), cell * 0.76)
+    top.k = Vec.filled<Wear>(top.p.len(), Wear {})
+    for i in 0..top.p.len() {
+        let q = at.back(top.p[i])
+        let skin_ = s.head.far(q) < s.hair.far(top.p[i])
+        top.s[i] = if skin_ { 0 } else { 1 }
+        if skin_ { top.k[i].dirt = s.head.dirt(q) * 1.15; top.k[i].tear = weeping(q) }
+    }
+    let body = torso(at, 0.90)
+    for side in 0..2 { let m: f32 = if side == 0 { -1.0 } else { 1.0 }; body.push(limb(v3(93.0 * m, 178.0, -104.0), 21.0, v3(106.0 * m, 300.0, -100.0), 18.0, 14.0)) }
+    body.push(limb(v3(84.0, 176.0, -84.0), 0.0, v3(0.84, 0.06, 0.54).norm(), 0.0, 0.0))
+    body.push(limb(v3(-98.0, 236.0, -90.0), 0.0, v3(-0.42, 0.80, 0.42).norm(), 0.0, 0.0))
+    let m = Mesh.new()
+    m.join(top, own, 99)
+    let breaks = [body[body.len() - 2], body[body.len() - 1]]
+    let bust = dressed(carve(Shape { kind: 8, head: Head.none(), hair: bald(), lumps: body }, v3(-140.0, -34.0, -176.0), v3(140.0, 300.0, -28.0), cell * 0.86))
+    bust.k = Vec.filled<Wear>(bust.p.len(), Wear {})
+    for i in 0..bust.p.len() {
+        let p = bust.p[i]
+        for q in breaks { bust.k[i].chip = max(bust.k[i].chip, step(2.6, 0.9, abs(p.sub(q.a).dot(q.b) + tear(p) * 0.8))) }
+    }
+    m.join(bust, own, 99)
+    let whole = Mesh.new()
+    whole.join(m, frame(v3(600.0, 872.0, 0.0), k, 0.0, 0.0, 0.0), 99)
+    let faces: Vec<V3> = [v3(588.0, 910.0, 250.0)]
+    let b = aged(move whole, k, faces, 1.0, cell)
+    b.rifts = [
+        Rift { at: v3(233.0, 286.0, 10.0), n: v3(0.93, -0.30, 0.20).norm(), far: 92.0, wide: 1.15, seed: 2121, flaky: 0.0, wild: 0.42 }
+        Rift { at: v3(196.0, 330.0, 10.0), n: v3(0.40, 0.88, 0.24).norm(), far: 46.0, wide: 0.62, seed: 2131, flaky: 0.0, wild: 0.6 }
+        Rift { at: v3(206.0, 446.0, -20.0), n: v3(0.52, 0.82, 0.22).norm(), far: 92.0, wide: 0.90, seed: 2141 }
+        Rift { at: v3(262.0, 470.0, -20.0), n: v3(-0.80, 0.55, 0.22).norm(), far: 60.0, wide: 0.60, seed: 2151 }
+    ]
+    Scene { b, small: k, faces, quiet: 0.52, at: v2(160.0, 420.0), size: v2(880.0, 1180.0), room: studio(), cloth: [], cw: 0, ch: 0, note: "" }
+}

@@ -1,0 +1,309 @@
+namespace doodle
+
+pub struct Block { pub m: Mesh, pub tree: Tree, pub rifts: Vec<Rift>, pub clear: bool = false }
+pub fn block_of(move m: Mesh) -> Block needs { std.tasks.Tasks } { Block { tree: grow(m.p, m.tri), m, rifts: [] } }
+
+@derive(Copy)
+pub struct Glare { pub at: V3, pub edge: f32, pub c: V3 }
+pub struct Room { pub lamps: Vec<Glare>, pub high: V3, pub low: V3, pub side: V3, pub side_c: V3 }
+
+pub fn studio() -> Room {
+    Room {
+        lamps: [
+            Glare { at: v3(-0.66, -0.64, 0.40).norm(), edge: 0.988, c: v3(63.0, 60.6, 56.6) }
+            Glare { at: v3(0.88, -0.20, -0.43).norm(), edge: 0.950, c: v3(4.6, 4.7, 5.0) }
+            Glare { at: v3(-0.16, 0.06, 0.98).norm(), edge: 0.70, c: v3(0.062, 0.064, 0.070) }
+        ]
+        high: v3(0.058, 0.066, 0.084), low: v3(0.020, 0.017, 0.015)
+        side: v3(0.88, 0.16, 0.44).norm(), side_c: v3(0.105, 0.076, 0.050)
+    }
+}
+@inline
+fn Room.dim(r: Room, d: V3) -> V3 {
+    let k = max(d.dot(r.side), 0.0)
+    r.low.lerp(r.high, 0.5 - 0.5 * d.y).go(r.side_c, k * k * k)
+}
+fn Room.all(r: Room, d: V3) -> V3 {
+    let c = r.dim(d)
+    for l in r.lamps { c = c.go(l.c, l.shine() * step(l.edge - 0.012, l.edge + 0.006, d.dot(l.at))) }
+    c
+}
+fn Glare.shine(l: Glare) -> f32 { if l.edge > 0.9 && l.edge < 0.97 { 0.5 } else { 1.0 } }
+@inline(always) fn own_share(x: f32) -> f32 { x - floor(x) }
+
+fn Room.rest(r: Room, d: V3) -> V3 {
+    let c = r.dim(d)
+    for l in r.lamps { if l.edge < 0.9 { c = c.go(l.c, step(l.edge - 0.012, l.edge + 0.006, d.dot(l.at))) } }
+    c
+}
+
+@derive(Copy)
+pub struct Grain {
+    pub e: V3 = V3 {}, pub g: V3 = V3 {}
+    pub p: V3 = V3 {}, pub n: V3 = V3 {}
+    pub a: f32 = 0.0, pub open: f32 = 0.0, pub nook: f32 = 0.0, pub k: Wear = Wear {}, pub stuff: u32 = 999
+}
+pub struct Photo { pub w: u64, pub h: u64, pub ox: f32, pub oy: f32, pub zoom: f32, pub px: Vec<Grain> }
+
+@inline(always) fn basis(n: V3) -> (V3, V3) {
+    let s: f32 = if n.z >= 0.0 { 1.0 } else { -1.0 }
+    let a = -1.0 / (s + n.z)
+    let b = n.x * n.y * a
+    (v3(1.0 + s * n.x * n.x * a, s * b, -s * n.x), v3(b, s + n.y * n.y * a, -n.y))
+}
+@inline fn cone(at: V3, edge: f32, a: f32, b: f32) -> V3 {
+    let z = 1.0 - a * (1.0 - edge)
+    let r = sqrt(1.0 - z * z)
+    let q = basis(at)
+    q.0.mul(r * cos(b * TAU)).go(q.1, r * sin(b * TAU)).go(at, z)
+}
+@inline fn spread(n: V3, a: f32, b: f32) -> V3 {
+    let r = sqrt(a)
+    let q = basis(n)
+    q.0.mul(r * cos(b * TAU)).go(q.1, r * sin(b * TAU)).go(n, sqrt(1.0 - a))
+}
+
+@inline
+fn Block.place(b: Block, hit: Hit, from: V3) -> (V3, V3) {
+    let t = b.m.tri[hit.tri.to_u64()]
+    let n = b.m.n[t.a.to_u64()].mul(1.0 - hit.u - hit.v).go(b.m.n[t.b.to_u64()], hit.u).go(b.m.n[t.c.to_u64()], hit.v).norm()
+    let a = b.m.p[t.a.to_u64()]
+    let g = b.m.p[t.b.to_u64()].sub(a).cross(b.m.p[t.c.to_u64()].sub(a)).norm()
+    if g.dot(from) > 0.0 { g = g.mul(-1.0) }
+    if n.dot(g) < 0.0 { n = n.mul(-1.0) }
+    (n, g)
+}
+
+fn Block.lamps(b: Block, room: Room, p: V3, n: V3, g: V3, mut d: Dice) -> V3 {
+    let sum = V3 {}
+    for l in room.lamps {
+        if n.dot(l.at) < -0.3 { continue }
+        let to = cone(l.at, l.edge, d.roll(), d.roll())
+        let c = n.dot(to)
+        if c <= 0.0 || g.dot(to) <= 0.0 { continue }
+        if b.tree.blocked(p, to, 0.02, 5000.0) { continue }
+        sum = sum.go(l.c, c * TAU * (1.0 - l.edge))
+    }
+    sum
+}
+
+const WHITE: V3 = V3 { x: 0.86, y: 0.835, z: 0.785 }
+
+fn Block.arrives(b: Block, room: Room, p0: V3, n0: V3, g0: V3, mut d: Dice, mut open: f32, mut nook: f32, small: f32) -> V3 {
+    let p = p0
+    let n = n0
+    let g = g0
+    let sum = b.lamps(room, p, n, g, mut d)
+    let through_ = v3(PI, PI, PI)
+    for bounce in 0..4 {
+        let to = spread(n, d.roll(), d.roll())
+        if to.dot(g) <= 0.001 { break }
+        let hit = b.tree.meet(p, to, 0.02, 5000.0)
+        if hit.t < 0.0 {
+            sum = sum.add(room.dim(to).per(through_))
+            if bounce == 0 { open += 1.0 }
+            break
+        }
+        if bounce == 0 { open += sat(hit.t / (60.0 * small)); nook += 1.0 - sat(hit.t / (5.0 * small)) }
+        let (hn, hg) = b.place(hit, to)
+        p = p.go(to, hit.t).go(hg, 0.03)
+        n = hn
+        g = hg
+        through_ = through_.per(WHITE)
+        sum = sum.add(b.lamps(room, p, n, g, mut d).mul(1.0 / PI).per(through_))
+    }
+    sum
+}
+
+fn Block.gleam(b: Block, room: Room, p: V3, n: V3, g: V3, rough: f32, wet: bool, mut d: Dice) -> V3 {
+    let a = rough * rough
+    let q = d.roll()
+    let c = sqrt((1.0 - q) / (1.0 + (a * a - 1.0) * q))
+    let s = sqrt(1.0 - c * c)
+    let turn = d.roll() * TAU
+    let (t, u) = basis(n)
+    let h = t.mul(s * cos(turn)).go(u, s * sin(turn)).go(n, c)
+    let see = v3(0.0, 0.0, 1.0)
+    let k = see.dot(h)
+    if k <= 0.0 { return V3 {} }
+    let to = h.mul(2.0 * k).sub(see)
+    let nl = n.dot(to)
+    if nl <= 0.0 || to.dot(g) <= 0.0 { return V3 {} }
+    let f0: f32 = 0.045
+    let m = 1.0 - k
+    let fres = f0 + (1.0 - f0) * m * m * m * m * m
+    let nv = max(n.z, 0.05)
+    let kk = a * 0.5
+    let shade = (nl / (nl * (1.0 - kk) + kk)) * (nv / (nv * (1.0 - kk) + kk))
+    let w = fres * shade * k / (nv * max(c, 0.05))
+    let hit = b.tree.meet(p, to, 0.02, 5000.0)
+    if hit.t < 0.0 { return (if wet { room.rest(to).lerp(room.all(to), step(0.01, 0.34, nl)) } else { room.rest(to) }).mul(min(w, 1.5)) }
+    let (hn, hg) = b.place(hit, to)
+    let hp = p.go(to, hit.t).go(hg, 0.03)
+    b.lamps(room, hp, hn, hg, mut d).mul(0.28 / PI).add(room.dim(hn)).per(WHITE).mul(min(w, 0.7))
+}
+fn Block.gloss(b: Block, room: Room, p: V3, n: V3, g: V3, rough: f32, spot: V2) -> V3 {
+    let a = rough * rough
+    let a2 = a * a
+    let see = v3(0.0, 0.0, 1.0)
+    let nv = max(n.z, 0.05)
+    let kk = a * 0.5
+    let sum = V3 {}
+    for l in room.lamps {
+        if l.edge < 0.9 { continue }
+        let to = cone(l.at, l.edge, spot.x, spot.y)
+        let nl = n.dot(to)
+        if nl <= 0.0 || g.dot(to) <= 0.0 { continue }
+        let h = to.add(see).norm()
+        let c = max(n.dot(h), 0.0)
+        let q = c * c * (a2 - 1.0) + 1.0
+        let m = 1.0 - max(see.dot(h), 0.0)
+        let fres = 0.045 + 0.955 * m * m * m * m * m
+        let shade = (nl / (nl * (1.0 - kk) + kk)) * (nv / (nv * (1.0 - kk) + kk))
+        let w = a2 / (PI * q * q) * fres * shade / (4.0 * nv) * TAU * (1.0 - l.edge) * step(0.01, 0.34, nl)
+        if w * l.c.x < 0.002 { continue }
+        if b.tree.blocked(p, to, 0.02, 5000.0) { continue }
+        sum = sum.go(l.c, w * l.shine())
+    }
+    sum
+}
+
+pub fn shoot(b: Block, room: Room, w: u64, h: u64, ox: f32, oy: f32, zoom: f32, tries: u64, rough: f32, small: f32) -> Photo needs { std.tasks.Tasks } {
+    let px = Vec.filled<Grain>(w * h, Grain {})
+    let ahead = v3(0.0, 0.0, -1.0)
+    std.tasks.par_for_chunks_mut(mut px, w, { y, mut row =>
+        for x in 0..w {
+            let d = dice(hash2(x.to_u32(), y.to_u32()))
+            let at = Grain {}
+            let near: f32 = -1.0e9
+            let hits: f32 = 0.0
+            let turn = v2(d.roll(), d.roll())
+            for i in 0..tries {
+                let sx = ox + (f(x) + d.roll()) / zoom
+                let sy = oy + (f(y) + d.roll()) / zoom
+                let o = v3(sx, sy, 2000.0)
+                let hit = b.tree.meet(o, ahead, 0.0, 6000.0)
+                if hit.t < 0.0 { continue }
+                let (n, g) = b.place(hit, ahead)
+                let p = v3(sx, sy, 2000.0 - hit.t).go(g, 0.03)
+                let own = p.mul(1.0 / small)
+                let what = b.m.s[b.m.tri[hit.tri.to_u64()].a.to_u64()]
+                n = worn(own, n, if what == 0 { 0.0 } else if what == 1 { 0.35 } else { 1.0 }, sat(b.m.k[b.m.tri[hit.tri.to_u64()].a.to_u64()].chip * 1.3))
+                let (deep, halo, tip, flake) = cracked(b.rifts, own)
+                n = n.add(tip.go(n, -tip.dot(n))).norm()
+                if n.dot(g) < 0.05 { n = n.go(g, 0.06 - n.dot(g)).norm() }
+                hits += 1.0
+                let open: f32 = 0.0
+                let nook: f32 = 0.0
+                let wet = i % 5 < 2
+                let dulled = if wet { rough * 0.42 } else { rough + 0.16 * sat(b.m.k[b.m.tri[hit.tri.to_u64()].a.to_u64()].rain * 1.4) }
+                at.e = at.e.add(b.arrives(room, p, n, g, mut d, mut open, mut nook, small))
+                at.g = at.g.add(b.gleam(room, p, n, g, dulled, wet, mut d))
+                if !wet { at.g = at.g.add(b.gloss(room, p, n, g, dulled, v2(own_share(turn.x + f(i) * 0.7548777), own_share(turn.y + f(i) * 0.5698403)))) }
+                at.p = at.p.add(p)
+                at.n = at.n.add(n)
+                at.open += open
+                at.nook += nook
+                let face_ = b.m.tri[hit.tri.to_u64()]
+                let wear = b.m.k[face_.a.to_u64()]
+                at.k = at.k.go(wear, 1.0 - hit.u - hit.v).go(b.m.k[face_.b.to_u64()], hit.u).go(b.m.k[face_.c.to_u64()], hit.v)
+                at.k.crack += deep
+                at.k.chip += flake
+                at.k.seep += halo
+                if p.z > near { near = p.z; at.stuff = b.m.s[b.m.tri[hit.tri.to_u64()].a.to_u64()] }
+            }
+            if hits > 0.0 {
+                let k = 1.0 / hits
+                row[x] = Grain { e: at.e.mul(k), g: at.g.mul(k), p: at.p.mul(k), n: at.n.norm(), a: hits / f(tries), open: at.open * k, nook: at.nook * k, k: Wear {}.go(at.k, k), stuff: at.stuff }
+            }
+        }
+    })
+    let ph = Photo { w, h, ox, oy, zoom, px }
+    ph.settled(small)
+}
+fn Photo.settled(move ph: Photo, small: f32) -> Photo needs { std.tasks.Tasks } {
+    let out = Vec.filled<Grain>(ph.px.len(), Grain {})
+    let step_ = max(small * ph.zoom * 0.55, 1.0)
+    std.tasks.par_for_chunks_mut(mut out, ph.w, { y, mut row =>
+        for x in 0..ph.w {
+            let me = ph.px[y * ph.w + x]
+            row[x] = me
+            if me.a <= 0.0 { continue }
+            let open = me.open
+            let nook = me.nook
+            let all: f32 = 1.0
+            for i in 0..20 {
+                let r = step_ * sqrt((f(i) + 0.5) / 20.0) * 2.4
+                let q = aim(f(i) * 2.399963, r)
+                let sx = f(x) + q.x + 0.5
+                let sy = f(y) + q.y + 0.5
+                if sx < 0.0 || sy < 0.0 || sx >= f(ph.w) || sy >= f(ph.h) { continue }
+                let it = ph.px[sy.to_u64() * ph.w + sx.to_u64()]
+                if it.a <= 0.0 || abs(it.p.z - me.p.z) > small * 3.0 { continue }
+                let k = max(it.n.dot(me.n), 0.0)
+                let k4 = k * k * k * k
+                open += it.open * k4
+                nook += it.nook * k4
+                all += k4
+            }
+            row[x].open = open / all
+            row[x].nook = nook / all
+            let five = [0.0f32, 0.0, 0.0, 0.0, 0.0]
+            for j in 0..5 { for i in 0..5 {
+                if i == 2 && j == 2 { continue }
+                let sx = x + i
+                let sy = y + j
+                if sx < 2 || sy < 2 || sx >= ph.w + 2 || sy >= ph.h + 2 { continue }
+                let v = ph.px[(sy - 2) * ph.w + sx - 2].g.x
+                for q in 0..5 { if v > five[q] { let old = five[q]; five[q] = v; v = old } }
+            } }
+            let top = five[4] * 1.25 + 0.02
+            if me.g.x > top { row[x].g = me.g.mul(top / me.g.x) }
+        }
+    })
+    Photo { px: out, ..ph }
+}
+
+pub fn Photo.sink(ph: Photo, own: [V3], deep: V3, tries: u64) -> Vec<V3> needs { std.tasks.Tasks } {
+    let out = Vec.filled<V3>(ph.w * ph.h, V3 {})
+    std.tasks.par_for_chunks_mut(mut out, ph.w, { y, mut row =>
+        for x in 0..ph.w {
+            let me = ph.px[y * ph.w + x]
+            if me.a <= 0.0 { continue }
+            let spin_at = unit(hash2(x.to_u32() + 7, y.to_u32() + 3)) * TAU
+            let sum = V3 {}
+            let all = V3 {}
+            let far = deep.x
+            for i in 0..tries {
+                let q = (f(i) + 0.5) / f(tries)
+                let r = far * ring_of(q)
+                let a = spin_at + f(i) * 2.399963
+                let sx = f(x) + r * cos(a) * ph.zoom
+                let sy = f(y) + r * sin(a) * ph.zoom
+                if sx < 0.0 || sy < 0.0 || sx >= f(ph.w) || sy >= f(ph.h) { continue }
+                let it = ph.px[sy.to_u64() * ph.w + sx.to_u64()]
+                if it.a <= 0.0 { continue }
+                let true_r = max(it.p.sub(me.p).len(), r)
+                let base = profile(r, far)
+                let k = v3(profile(true_r, deep.x) / base, profile(true_r, deep.y) / base, profile(true_r, deep.z) / base)
+                sum = sum.add(it.e.per(own[sy.to_u64() * ph.w + sx.to_u64()]).per(k))
+                all = all.add(k)
+            }
+            row[x] = v3(sum.x / max(all.x, 0.0001), sum.y / max(all.y, 0.0001), sum.z / max(all.z, 0.0001))
+        }
+    })
+    out
+}
+@inline fn profile(r: f32, d: f32) -> f32 {
+    let q = max(r, 0.02) / d
+    (std.f32.exp(-q) + std.f32.exp(-q / 3.0)) / (8.0 * PI * d * max(r, 0.02))
+}
+fn ring_of(q: f32) -> f32 {
+    let lo: f32 = 0.0
+    let hi: f32 = 24.0
+    for _ in 0..22 {
+        let m = (lo + hi) * 0.5
+        if 1.0 - 0.25 * std.f32.exp(-m) - 0.75 * std.f32.exp(-m / 3.0) < q { lo = m } else { hi = m }
+    }
+    lo
+}

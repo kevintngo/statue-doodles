@@ -1,0 +1,199 @@
+namespace doodle
+
+@derive(Copy)
+pub struct Face { pub a: u32, pub b: u32, pub c: u32 }
+pub struct Mesh { pub p: Vec<V3>, pub n: Vec<V3>, pub s: Vec<u32>, pub k: Vec<Wear>, pub tri: Vec<Face> }
+pub fn Mesh.new() -> Mesh { Mesh { p: [], n: [], s: [], k: [], tri: [] } }
+
+@inline(always) pub fn V3.cross(a: V3, b: V3) -> V3 { v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x) }
+@inline(always) pub fn Frame.turned(f: Frame, q: V3) -> V3 { f.x.mul(q.x).go(f.y, q.y).go(f.z, q.z) }
+
+pub fn Mesh.join(mut m: Mesh, o: Mesh, at: Frame, stuff: u32) {
+    let base = m.p.len().to_u32()
+    for i in 0..o.p.len() {
+        m.p.push(at.of(o.p[i]))
+        m.n.push(at.turned(o.n[i]).norm())
+        m.s.push(if stuff == 99 { o.s[i] } else { stuff })
+        m.k.push(if i < o.k.len() { o.k[i] } else { Wear {} })
+    }
+    for t in o.tri { m.tri.push(Face { a: t.a + base, b: t.b + base, c: t.c + base }) }
+}
+
+@inline
+pub fn noise3(x: f32, y: f32, z: f32, seed: u32) -> f32 {
+    let xf = std.f32.floor(x)
+    let yf = std.f32.floor(y)
+    let zf = std.f32.floor(z)
+    let ix = cell(xf)
+    let iy = cell(yf)
+    let iz = cell(zf)
+    let fx = x - xf
+    let fy = y - yf
+    let fz = z - zf
+    let u = fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0)
+    let v = fy * fy * fy * (fy * (fy * 6.0 - 15.0) + 10.0)
+    let w = fz * fz * fz * (fz * (fz * 6.0 - 15.0) + 10.0)
+    let a = mix(grad3(ix, iy, iz, seed, fx, fy, fz), grad3(ix + 1, iy, iz, seed, fx - 1.0, fy, fz), u)
+    let b = mix(grad3(ix, iy + 1, iz, seed, fx, fy - 1.0, fz), grad3(ix + 1, iy + 1, iz, seed, fx - 1.0, fy - 1.0, fz), u)
+    let c = mix(grad3(ix, iy, iz + 1, seed, fx, fy, fz - 1.0), grad3(ix + 1, iy, iz + 1, seed, fx - 1.0, fy, fz - 1.0), u)
+    let d = mix(grad3(ix, iy + 1, iz + 1, seed, fx, fy - 1.0, fz - 1.0), grad3(ix + 1, iy + 1, iz + 1, seed, fx - 1.0, fy - 1.0, fz - 1.0), u)
+    mix(mix(a, b, v), mix(c, d, v), w) * 1.1
+}
+@overflow(wrap) @inline(always)
+fn grad3(ix: u32, iy: u32, iz: u32, seed: u32, x: f32, y: f32, z: f32) -> f32 {
+    let h = hash((ix * 0x27D4EB2F) ^ (iy * 0x165667B1) ^ (iz * 0x9E3779B1) ^ seed)
+    let a = (h & 0x3ff).to_f32() * (1.0 / 512.0) - 1.0
+    let b = ((h >> 10) & 0x3ff).to_f32() * (1.0 / 512.0) - 1.0
+    let c = ((h >> 20) & 0x3ff).to_f32() * (1.0 / 512.0) - 1.0
+    a * x + b * y + c * z
+}
+pub fn cloud3(p: V3, k: f32, seed: u32, layers: u64) -> f32 {
+    let sum: f32 = 0.0
+    let amp: f32 = 0.5
+    let q = k
+    for i in 0..layers {
+        sum += amp * noise3(p.x * q, p.y * q, p.z * q, seed + i.to_u32())
+        amp = amp * 0.5
+        q = q * 2.03
+    }
+    sum
+}
+
+pub struct Shape { pub kind: u32, pub head: Head, pub hair: Hair, pub lumps: Vec<Lump>, pub extra: u64 = 0, pub pick: u64 = 0 }
+@inline
+fn Shape.far(s: Shape, p: V3) -> f32 {
+    if s.kind == 0 { return s.head.far(p) }
+    if s.kind == 2 { return s.hair.far(p) }
+    if s.kind == 3 { return gown_far(s, p) }
+    if s.kind == 4 { return sleeve_far(s, p) }
+    if s.kind == 5 { return broken_far(s, p) }
+    if s.kind == 6 { return couch_far(p) }
+    if s.kind == 7 { return gorgon_far(s, p) }
+    if s.kind == 8 { return bust_far(s, p) }
+    if s.kind == 10 { return lion_far(s, p) }
+    if s.kind == 11 { return plate_far(p) }
+    if s.kind == 12 { return ring_far(p) }
+    if s.kind == 13 { return cat_far(s, p) }
+    if s.kind == 14 { return cat_gold(s, p) }
+    if s.kind == 15 { return doll_far(s, p) }
+    if s.kind == 16 { return piece_far(s, p) }
+    if s.kind == 17 { return kirk_far(s, p) }
+    if s.kind == 20 { return kirk_core(p) }
+    if s.kind == 18 { return moon_far(s, p) }
+    if s.kind == 19 { return chunk_far(s, p) }
+    let d: f32 = 1.0e6
+    for one in s.lumps {
+        let e = lump_far(one, p)
+        d = if one.cut { smax(d, -e, one.soft) } else { smin(d, e, one.soft) }
+    }
+    d
+}
+
+struct Grid { lo: V3, cell: f32, nx: u64, ny: u64, nz: u64, v: Vec<f32> }
+
+fn sift(s: Shape, g: Grid, mut slab: [f32], base: u64, tall: u64, i0: u64, j0: u64, k0: u64, n: u64) {
+    if i0 >= g.nx || j0 >= g.ny || k0 >= tall { return }
+    let half = (f(n) - 1.0) * 0.5
+    let d = s.far(v3(g.lo.x + (f(i0) + half) * g.cell, g.lo.y + (f(j0) + half) * g.cell, g.lo.z + (f(base + k0) + half) * g.cell))
+    if n == 1 { slab[(k0 * g.ny + j0) * g.nx + i0] = d; return }
+    if abs(d) * 0.72 > (half * 1.7321 + 1.0) * g.cell {
+        for k in k0..umin(k0 + n, tall) { for j in j0..umin(j0 + n, g.ny) { for i in i0..umin(i0 + n, g.nx) { slab[(k * g.ny + j) * g.nx + i] = d } } }
+        return
+    }
+    let m = n / 2
+    for q in 0..8 { sift(s, g, mut slab, base, tall, i0 + (q & 1) * m, j0 + ((q >> 1) & 1) * m, k0 + ((q >> 2) & 1) * m, m) }
+}
+
+pub fn carve(s: Shape, lo: V3, hi: V3, cell: f32) -> Mesh needs { std.tasks.Tasks } {
+    let nx = ((hi.x - lo.x) / cell).to_u64() + 2
+    let ny = ((hi.y - lo.y) / cell).to_u64() + 2
+    let nz = ((hi.z - lo.z) / cell).to_u64() + 2
+    let v = Vec.filled<f32>(nx * ny * nz, 0.0)
+    let plan = Grid { lo, cell, nx, ny, nz, v: [] }
+    std.tasks.par_for_chunks_mut(mut v, nx * ny * 8, { b, mut slab =>
+        let tall = slab.len() / (nx * ny)
+        for j in 0..(ny + 7) / 8 { for i in 0..(nx + 7) / 8 { sift(s, plan, mut slab, b * 8, tall, i * 8, j * 8, 0, 8) } }
+    })
+    let m = skin(Grid { lo, cell, nx, ny, nz, v })
+    let both = Vec.filled<(V3, V3)>(m.p.len(), (V3 {}, V3 {}))
+    let from = m
+    std.tasks.par_for_chunks_mut(mut both, 4096, { b, mut run =>
+        for i in 0..run.len() {
+            let p = from.p[b * 4096 + i]
+            let e = cell * 0.5
+            let a0 = s.far(v3(p.x + e, p.y - e, p.z - e))
+            let a1 = s.far(v3(p.x - e, p.y - e, p.z + e))
+            let a2 = s.far(v3(p.x - e, p.y + e, p.z - e))
+            let a3 = s.far(v3(p.x + e, p.y + e, p.z + e))
+            let g = v3(a0 - a1 - a2 + a3, a2 + a3 - a0 - a1, a1 + a3 - a0 - a2)
+            let steep = g.len() / (4.0 * e)
+            let n = g.norm()
+            let far = (a0 + a1 + a2 + a3) * 0.25
+            run[i] = (p.go(n, -min(max(far / max(steep, 0.2), -cell), cell) * 0.9), n)
+        }
+    })
+    let out = Mesh { p: [q.0 for q in both], n: [q.1 for q in both], s: [q for q in from.s], k: [], tri: [] }
+    for t in from.tri {
+        let a = out.p[t.a.to_u64()]
+        let g = out.p[t.b.to_u64()].sub(a).cross(out.p[t.c.to_u64()].sub(a))
+        if g.dot(out.n[t.a.to_u64()]) < 0.0 { out.tri.push(Face { a: t.a, b: t.c, c: t.b }) } else { out.tri.push(t) }
+    }
+    out
+}
+
+fn skin(g: Grid) -> Mesh {
+    let m = Mesh.new()
+    let flat = g.nx * g.ny
+    let old = Vec.filled<u32>(flat, 0)
+    let now = Vec.filled<u32>(flat, 0)
+    for k in 0..g.nz - 1 {
+        for j in 0..g.ny - 1 {
+            let at = k * flat + j * g.nx
+            for i in 0..g.nx - 1 {
+                let c = at + i
+                let e = [g.v[c], g.v[c + 1], g.v[c + g.nx], g.v[c + g.nx + 1], g.v[c + flat], g.v[c + flat + 1], g.v[c + flat + g.nx], g.v[c + flat + g.nx + 1]]
+                let inside: u32 = 0
+                for q in 0..8 { if e[q] < 0.0 { inside += 1 } }
+                if inside == 0 || inside == 8 { continue }
+                let sum = V3 {}
+                let count: f32 = 0.0
+                for q in EDGES {
+                    let a = e[q.0]
+                    let b = e[q.1]
+                    if (a < 0.0) == (b < 0.0) { continue }
+                    let t = a / (a - b)
+                    let pa = corner(q.0)
+                    let pb = corner(q.1)
+                    sum = sum.add(pa.lerp(pb, t))
+                    count += 1.0
+                }
+                let mid = sum.mul(1.0 / count)
+                now[j * g.nx + i] = m.p.len().to_u32()
+                m.p.push(v3(g.lo.x + (f(i) + mid.x) * g.cell, g.lo.y + (f(j) + mid.y) * g.cell, g.lo.z + (f(k) + mid.z) * g.cell))
+                m.s.push(0)
+            }
+        }
+        for j in 1..g.ny - 1 {
+            for i in 1..g.nx - 1 {
+                let c = k * flat + j * g.nx + i
+                let here = g.v[c] < 0.0
+                let q = j * g.nx + i
+                if k > 0 {
+                    if here != (g.v[c + 1] < 0.0) { m.quad(old[q - g.nx], old[q], now[q], now[q - g.nx]) }
+                    if here != (g.v[c + g.nx] < 0.0) { m.quad(old[q - 1], old[q], now[q], now[q - 1]) }
+                }
+                if here != (g.v[c + flat] < 0.0) { m.quad(now[q - g.nx - 1], now[q - g.nx], now[q], now[q - 1]) }
+            }
+        }
+        let t = move old
+        old = move now
+        now = move t
+    }
+    m
+}
+const EDGES: [(u64, u64); 12] = [(0, 1), (2, 3), (4, 5), (6, 7), (0, 2), (1, 3), (4, 6), (5, 7), (0, 4), (1, 5), (2, 6), (3, 7)]
+@inline(always) fn corner(q: u64) -> V3 { v3(f(q & 1), f((q >> 1) & 1), f((q >> 2) & 1)) }
+fn Mesh.quad(mut m: Mesh, a: u32, b: u32, c: u32, d: u32) {
+    m.tri.push(Face { a, b, c })
+    m.tri.push(Face { a, b: c, c: d })
+}

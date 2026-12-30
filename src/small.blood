@@ -1,0 +1,113 @@
+namespace doodle
+
+pub fn deeper(c: V3) -> V3 { v3(c.x * 0.40, c.y * 0.40, c.z * 0.42) }
+pub fn Pad.star(mut k: Pad, c: V2, r: f32, rays: u64, s: Stick) {
+    let turn = k.luck.span(0.0, PI)
+    for i in 0..rays {
+        let a = turn + f(i) * PI / f(rays) + k.luck.sway(0.12)
+        let long = r * k.luck.span(0.72, 1.2)
+        k.tick(c.go(aim(a, 1.0), -long), c.go(aim(a, 1.0), long * k.luck.span(0.8, 1.1)), s)
+    }
+}
+pub fn Pad.drop(mut k: Pad, c: V2, size: f32, hue: V3) {
+    let home = k.at
+    k.at = home.then(put(c.x, c.y, size / 20.0, k.luck.sway(0.12)))
+    let d = k.area("0,-14! 7,0 7,7 0,12 -7,7 -7,0")
+    k.scrub(d, crayon(hue, 4.6).hard(0.95), Rub { turn: 1.2, gap: 0.6, rag: 0.8 })
+    k.trace_ring(d[0], pen(midnight(), 2.0))
+    k.tick(v2(-3.0, 2.0), v2(-2.0, 7.0), chalk(bone(), 2.6).hard(1.0))
+    k.at = home
+}
+
+pub fn Pad.room(k: Pad, only_things: bool, margin: f32) -> Vec<f32> {
+    let s: f32 = 4.0
+    let w: u64 = 300
+    let h: u64 = 400
+    let far = Vec.filled<f32>(w * h, 1.0e6)
+    for m in k.marks {
+        if m.kind == FIX || m.kind == PASTE || m.kind == PALM { continue }
+        if only_things { continue }
+        for q in m.from.to_u64()..(m.from + m.count).to_u64() {
+            let t = k.touches[q]
+            if t.x < 0.0 || t.y < 0.0 || t.x >= WIDE || t.y >= HIGH { continue }
+            far[(t.y / s).to_u64() * w + (t.x / s).to_u64()] = 0.0
+        }
+    }
+    for y in 0..h { for x in 0..w {
+        if k.keep[(y * 4 + 2) * KEEP_W + x * 4 + 2] < FAR { far[y * w + x] = 0.0 }
+        let edge = min(min(f(x), f(w - 1 - x)), min(f(y), f(h - 1 - y))) * s + margin
+        far[y * w + x] = min(far[y * w + x], edge)
+    } }
+    let straight = s
+    let slant = s * 1.4142
+    for y in 0..h { for x in 0..w {
+        let d = far[y * w + x]
+        if x > 0 { d = min(d, far[y * w + x - 1] + straight) }
+        if y > 0 { d = min(d, far[(y - 1) * w + x] + straight) }
+        if y > 0 && x > 0 { d = min(d, far[(y - 1) * w + x - 1] + slant) }
+        if y > 0 && x + 1 < w { d = min(d, far[(y - 1) * w + x + 1] + slant) }
+        far[y * w + x] = d
+    } }
+    for yy in 0..h { for xx in 0..w {
+        let y = h - 1 - yy
+        let x = w - 1 - xx
+        let d = far[y * w + x]
+        if x + 1 < w { d = min(d, far[y * w + x + 1] + straight) }
+        if y + 1 < h { d = min(d, far[(y + 1) * w + x] + straight) }
+        if y + 1 < h && x + 1 < w { d = min(d, far[(y + 1) * w + x + 1] + slant) }
+        if y + 1 < h && x > 0 { d = min(d, far[(y + 1) * w + x - 1] + slant) }
+        far[y * w + x] = d
+    } }
+    far
+}
+pub const A_STAR: u32 = 0
+pub const SOME_DOTS: u32 = 4
+pub const A_DROP: u32 = 16
+pub const CROSSES: u32 = 17
+pub const BIG_STAR: u32 = 19
+@derive(Copy)
+pub struct Strew { pub lo: V2 = V2 {}, pub hi: V2 = V2 { x: 1200.0, y: 1600.0 }, pub least: f32 = 6.0, pub most: f32 = 34.0, pub count: u64 = 100, pub round: bool = false, pub margin: f32 = 6.0 }
+pub fn Pad.spots(mut k: Pad, q: Strew) -> Vec<(V2, f32)> {
+    let far = k.room(false, q.margin)
+    let out: Vec<(V2, f32)> = []
+    let mid = q.lo.lerp(q.hi, 0.5)
+    let half = q.hi.sub(q.lo).mul(0.5)
+    for i in 0..q.count {
+        let want = mix(q.most, q.least, power(f(i) / f(q.count), 0.5)) * k.luck.span(0.82, 1.2)
+        let c = V2 {}
+        let found = false
+        for _ in 0..90 {
+            let p = v2(k.luck.span(q.lo.x, q.hi.x), k.luck.span(q.lo.y, q.hi.y))
+            if q.round { let u = (p.x - mid.x) / half.x; let v = (p.y - mid.y) / half.y; if u * u + v * v > 1.0 { continue } }
+            if far[umin((p.y / 4.0).to_u64(), 399) * 300 + umin((p.x / 4.0).to_u64(), 299)] >= want { c = p; found = true; break }
+        }
+        if !found { continue }
+        let reach = want * 1.12
+        for y in 0..400u64 { for x in 0..300u64 {
+            let d = v2((f(x) + 0.5) * 4.0, (f(y) + 0.5) * 4.0).sub(c).len() - reach
+            let at = y * 300 + x
+            if d < far[at] { far[at] = max(d, 0.0) }
+        } }
+        out.push((c, want))
+    }
+    out
+}
+pub fn Pad.strew(mut k: Pad, q: Strew, kinds: [u32], hues: [V3]) {
+    for g in k.spots(q) { k.one_doodle(kinds[k.luck.pick(kinds.len())], g.0, g.1, hues[k.luck.pick(hues.len())], hues[k.luck.pick(hues.len())]) }
+}
+pub fn Pad.one_doodle(mut k: Pad, kind: u32, c: V2, r: f32, hue: V3, two: V3) {
+    let a = k.luck.span(0.0, TAU)
+    let line = min(max(r * 0.12, 2.0), 3.4)
+    if r < 7.5 {
+        if k.luck.often(0.5) { k.dot(c, crayon(hue, r * k.luck.span(0.5, 0.9)).hard(1.0)) } else { k.star(c, r * 0.8, 3, pen(hue, 2.0)) }
+        return
+    }
+    if kind == A_STAR { k.star(c, r * 0.8, 3 + k.luck.pick(3), if k.luck.often(0.5) { crayon(hue, line).hard(0.95) } else { pen(hue, line) }) }
+    else if kind == SOME_DOTS { for i in 0..3 + k.luck.pick(4) { k.dot(c.add(aim(a + f(i) * 1.7, r * k.luck.span(0.2, 0.8))), crayon(if i % 3 == 0 { two } else { hue }, min(max(r * k.luck.span(0.14, 0.3), 3.0), 8.0)).hard(1.0)) } }
+    else if kind == A_DROP { k.drop(c, r * 1.2, hue) }
+    else if kind == CROSSES { for i in 0..3 { let o = c.add(aim(a, (f(i) - 1.0) * r * 0.72)); let e = r * 0.2; k.tick(o.add(v2(-e, -e)), o.add(v2(e, e)), pen(hue, line)); k.tick(o.add(v2(e, -e)), o.add(v2(-e, e)), pen(hue, line)) } }
+    else {
+        for i in 0..8 { let b = a + f(i) * TAU / 8.0; let u = aim(b, 1.0); let far = r * (if i % 2 == 0 { 0.98 } else { 0.56 }); let w = r * 0.13; let edge = curve([Knot { p: c.go(u, r * 0.16).go(u.side(), w), hard: true }, Knot { p: c.go(u, far), hard: true }, Knot { p: c.go(u, r * 0.16).go(u.side(), -w), hard: true }], true); if i % 2 == 0 { k.scrub([edge.clone()], crayon(hue, max(r * 0.12, 3.0)).hard(0.95), Rub { turn: b + 0.4, gap: 0.6, rag: 0.6 }) }; k.trace_ring(edge, pen(if i % 2 == 0 { deeper(hue) } else { hue }, line * 0.8)) }
+        k.dot(c, crayon(two, r * 0.28).hard(1.0))
+    }
+}

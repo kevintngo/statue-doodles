@@ -1,0 +1,332 @@
+namespace doodle
+
+fn Pad.jet(mut k: Pad, shape: [V2], turn: f32, scratches: [str]) {
+    let s = k.at.x.len()
+    k.mass(shape, turn)
+    k.sketch_ring(shape, crayon(soot(), fit(3.0 * s, 2.4, 4.2)).hard(1.0))
+    for one in scratches { k.line(one, blade(fit(1.9 * s, 1.5, 2.8)).hard(0.92)) }
+}
+
+pub fn Pad.raven(mut k: Pad, at: Place, eye_: V3) {
+    let home = k.at
+    k.at = home.then(at)
+    let s = k.at.x.len()
+    let d = k.depth
+    let ink = crayon(soot(), fit(3.0 * s, 2.4, 4.2)).hard(1.0)
+    let scratch = blade(fit(1.9 * s, 1.5, 2.8)).hard(0.92)
+    k.depth = d - 0.3
+    let beak = k.area("66,-72! 84,-76 102,-70 116,-58 121,-42! 110,-49 94,-52 74,-50! 90,-47 104,-43! 88,-38 68,-40")
+    k.claim(beak[0])
+    let abs_ = k.at
+    k.at = Place {}
+    k.scrub(beak, crayon(soot(), fit(4.0 * s, 2.8, 5.4)).hard(1.0), Rub { turn: 0.3, gap: 0.5, rag: 0.2 })
+    k.at = abs_
+    k.sketch_ring(beak[0], ink)
+    k.line("70,-53 92,-55 112,-51", scratch)
+    k.line("80,-70 98,-67 111,-57", scratch)
+    k.depth = d - 0.2
+    let wing_ = k.area("34,-40 12,-42 -14,-28 -40,-2 -68,30 -100,62 -132,90! -112,86! -124,96! -98,86! -106,96! -74,80! -78,90! -48,70! -50,80! -16,58 14,36 34,8 42,-20")
+    k.jet(wing_[0], 0.75, ["30,-34 8,-34 -18,-18 -44,8 -74,40 -112,76", "34,-24 14,-20 -12,-2 -42,28 -76,60 -104,80", "36,-12 18,-4 -8,16 -38,44 -72,70", "36,2 18,14 -10,36 -44,62"])
+    for i in 0..4 { for j in 0..5 {
+        let o = v2(26.0 - f(i) * 15.0 - f(j) * 3.0, -30.0 + f(j) * 11.0 + f(i) * 9.0)
+        k.trace(smooth([k.at.of(o.add(v2(4.0, 2.0))), k.at.of(o.add(v2(-4.0, 7.0))), k.at.of(o.add(v2(-6.0, -3.0)))]), scratch)
+    } }
+    k.depth = d - 0.1
+    let body = k.area("26,-76 42,-87 60,-85 71,-76 74,-60 68,-46 72,-38! 64,-32 68,-24! 60,-18 62,-8! 56,-2 54,18 40,42 18,58 -6,64 -30,68! -38,60 -62,76 -96,100 -146,126! -138,110! -156,114! -142,98! -158,98! -124,78 -90,48 -58,14 -32,-18 -6,-48 12,-66")
+    k.jet(body[0], 0.95, ["60,-30 54,-22 58,-14", "50,-36 46,-26 50,-16", "42,-24 40,-12 46,-2", "54,2 46,12 48,24", "38,18 30,30 32,42", "22,36 12,46 12,56", "-90,84 -128,106", "-80,82 -112,110", "44,-80 28,-68 12,-54 -2,-38", "54,-40 46,-46 34,-48"])
+    k.bird_eye(k.at.of(v2(56.0, -65.0)), 8.4 * s, eye_)
+    k.line("46,-72 56,-76 66,-71", scratch)
+    k.depth = d
+    for q in ["8,60 14,78 10,92! 26,96", "10,92 -2,97", "10,92 14,100", "-12,64 -6,80 -11,93! 4,98", "-11,93 -24,98", "-11,93 -8,102"] { k.line(q, ink.wider(fit(4.0 * s, 2.8, 5.0))) }
+    k.at = home
+}
+
+pub fn Pad.raven_up(mut k: Pad, at: Place, up: bool, eye_: V3) {
+    let home = k.at
+    k.at = home.then(at)
+    let s = k.at.x.len()
+    let d = k.depth
+    let ink = crayon(soot(), fit(3.0 * s, 2.4, 4.2)).hard(1.0)
+    k.depth = d - 0.5
+    let beak = k.area("66,-20! 82,-20 95,-13 101,-3! 88,-6 76,-6! 86,-3 92,1! 76,2 64,0")
+    k.claim(beak[0])
+    let abs_ = k.at
+    k.at = Place {}
+    k.scrub(beak, crayon(soot(), fit(4.0 * s, 2.8, 5.0)).hard(1.0), Rub { turn: 0.3, gap: 0.5, rag: 0.2 })
+    k.at = abs_
+    k.sketch_ring(beak[0], ink)
+    k.depth = d - 0.4
+    if up {
+        let one = k.area("30,-10 38,-40 36,-78 22,-112 -2,-142 -30,-166! -28,-146! -52,-160! -46,-138! -70,-146! -60,-124! -84,-126! -72,-106! -94,-102! -76,-88! -96,-80! -74,-70! -88,-58! -60,-46 -36,-22 -12,0 8,4")
+        k.jet(one[0], 1.25, ["14,-56 6,-96 -22,-150", "6,-56 -8,-94 -42,-144", "0,-52 -20,-88 -58,-132", "-6,-46 -30,-78 -70,-114", "-10,-38 -36,-66 -80,-94", "-12,-30 -38,-54 -78,-74", "-12,-20 -34,-40 -66,-54", "28,-40 20,-34 10,-38 2,-32 -6,-34 -12,-26", "32,-56 22,-50 12,-54 2,-48"])
+    } else {
+        let one = k.area("30,-6 36,26 30,62 14,96 -10,124 -38,146! -36,126! -58,138! -52,116! -76,122! -66,102! -88,102! -76,84! -96,78! -78,66! -94,56! -72,48! -84,36! -56,28 -34,12 -10,-6 10,-10")
+        k.jet(one[0], 2.0, ["12,40 2,78 -30,130", "4,40 -14,76 -48,122", "-2,36 -26,68 -64,108", "-8,30 -34,58 -76,90", "-12,22 -38,44 -80,70", "-14,14 -36,30 -70,50", "28,24 20,20 10,24 2,18 -6,20 -12,12", "30,40 20,36 10,40 0,34"])
+    }
+    k.depth = d - 0.3
+    let body = k.area("70,-14 66,-24 54,-31 40,-29 22,-18 -4,-9 -34,-2 -58,4 -92,2 -134,-8! -124,4! -150,4! -128,12! -152,20! -124,20! -138,30! -96,24 -58,20 -30,24 0,20 26,20! 28,14 46,14! 48,8 60,8! 60,2 68,0")
+    k.jet(body[0], 0.35, ["-64,8 -100,8 -136,2", "-62,12 -100,14 -140,14", "-62,16 -98,20 -130,24", "44,-22 26,-10 4,0", "34,6 22,10 8,10", "52,2 42,6 32,12"])
+    k.bird_eye(k.at.of(v2(55.0, -17.0)), 6.8 * s, eye_)
+    k.depth = d
+    let far = if up { "36,-22 56,-52 82,-82 116,-108 150,-126! 140,-108! 162,-110! 146,-94! 166,-90! 144,-78! 158,-68! 128,-62 100,-44 74,-24 56,-10" } else { "38,6 58,26 78,54 108,80 142,98! 134,80! 156,82! 142,66! 160,58! 138,50! 150,38! 120,34 92,18 68,2 54,-6" }
+    let two = k.area(far)
+    k.jet(two[0], if up { 2.4 } else { 0.6 }, if up { ["60,-44 90,-74 142,-116", "66,-38 98,-66 152,-100", "70,-32 104,-56 154,-82"] } else { ["62,20 88,46 134,86", "68,16 98,38 148,70", "72,10 104,28 148,46"] })
+    k.at = home
+}
+
+pub fn Pad.dark_rose(mut k: Pad, c: V2, r: f32, hue: V3, dark: V3, rim: V3) {
+    let home = k.at
+    k.at = Place {}
+    let d = k.depth
+    let turn = k.luck.span(0.0, TAU)
+    let flat = k.luck.span(0.86, 0.97)
+    let lean = k.luck.span(0.0, PI)
+    let ink = crayon(soot(), fit(r * 0.046, 2.2, 4.4)).hard(1.0)
+    let tip = fit(r * 0.12, 3.4, 9.0)
+    let heart = c.add(aim(k.luck.span(0.0, TAU), r * 0.07))
+    let rings: [(u64, f32, f32, f32); 5] = [(2, 0.02, 0.21, 1.66), (3, 0.08, 0.40, 1.36), (3, 0.22, 0.62, 1.20), (5, 0.40, 0.84, 0.88), (5, 0.58, 1.08, 0.84)]
+    let from: u64 = if r < 34.0 { 1 } else { 0 }
+    let bed = blob(c, r * 0.98, r * 0.98 * flat, lean, 0.05, k.luck.seed())
+    k.claim(grown(bed, 1.0))
+    k.scrub([bed.clone()], crayon(dark, tip).hard(1.0), Rub { turn: lean + 0.6, gap: 0.6, rag: 0.4 })
+    for j2 in 0..5 - from {
+        let j = 4 - j2
+        let (n, r0, r1, half) = rings[j]
+        let o = heart.lerp(c, f(j) / 4.0)
+        for i in 0..n {
+            let a = turn + f(j) * 0.93 + f(i) / f(n) * TAU + k.luck.sway(0.16)
+            let wide = half * k.luck.span(0.92, 1.12)
+            let far = r * r1 * k.luck.span(0.92, 1.06)
+            let near = r * r0
+            let tilt = k.luck.sway(0.10)
+            let edge: Vec<V2> = []
+            let lip: Vec<V2> = []
+            let low: Vec<V2> = []
+            let steps: u64 = 26
+            for q in 0..steps + 1 {
+                let x = f(q) / f(steps) * 2.0 - 1.0
+                let swell = power(max(1.0 - power(abs(x), 3.0), 0.0), 0.46)
+                let point = 0.10 * power(max(1.0 - abs(x - tilt) * 4.4, 0.0), 1.3) - 0.035 * power(max(1.0 - abs(abs(x - tilt) - 0.34) * 4.6, 0.0), 1.0)
+                let rad = mix(near + (far - near) * 0.18, far, swell) * (1.0 + point)
+                edge.push(loose(tipped(o, a + x * wide, rad, lean, flat)))
+                low.push(tipped(o, a + x * wide, near * 0.7, lean, flat))
+                if abs(x) < 0.84 { lip.push(tipped(o, a + x * wide * 0.96, rad * 0.935, lean, flat)) }
+            }
+            let whole = strip(edge, low)
+            k.scrub([whole.clone()], crayon(dark, tip * 0.9).hard(1.0), Rub { turn: a + 0.4, gap: 0.5, rag: 0.3 })
+            let count = umax((wide * 2.0 * far / fit(r * 0.052, 3.0, 5.6)).to_u64(), 5)
+            for q in 0..count {
+                let x = (f(q) + 0.5 + k.luck.sway(0.3)) / f(count) * 2.0 - 1.0
+                let swell = power(max(1.0 - power(abs(x), 3.0), 0.0), 0.46)
+                let top = mix(near + (far - near) * 0.18, far, swell) * 0.95
+                let deep_ = mix(top, near, k.luck.span(0.42, 0.78) - 0.18 * abs(x))
+                if top - deep_ < r * 0.03 { continue }
+                let from_ = tipped(o, a + x * wide * 0.97, top, lean, flat)
+                let to_ = tipped(o, a + x * wide * 0.90, deep_, lean, flat)
+                k.tick(from_, to_, on(dark, hue, fit(r * 0.040, 2.0, 4.6)).flick((top - deep_) * 0.7))
+            }
+            k.trace(lip, on(dark, rim, fit(r * (if j > 2 { 0.050 } else { 0.042 }), 2.0, 5.4)))
+            k.sketch(edge, ink)
+        }
+    }
+    let coil: Vec<V2> = []
+    for i in 0..30 { let t = f(i) / 29.0; coil.push(tipped(heart, turn + t * 7.0, r * (0.012 + (if from == 1 { 0.20 } else { 0.115 }) * t), lean, flat)) }
+    k.trace(coil, on(dark, rim, fit(r * 0.040, 1.8, 3.6)))
+    k.depth = d
+    k.at = home
+}
+pub fn Pad.dark_posy(mut k: Pad, c: V2, r: f32, hue: V3, rim: V3, leaves: u64, from: f32, to: f32) {
+    let d = k.depth
+    k.dark_rose(c, r, hue, soot(), rim)
+    k.depth = d + 0.4
+    for i in 0..leaves {
+        let a = mix(from, to, if leaves > 1 { f(i) / f(leaves - 1) } else { 0.5 }) + k.luck.sway(0.16)
+        let o = c.add(aim(a, r * 0.90))
+        k.rose_leaf(o, o.add(aim(a + k.luck.sway(0.30), r * k.luck.span(0.80, 1.10))), r * k.luck.span(0.46, 0.60), [ultra(), fir(), deep_teal(), midnight()][k.luck.pick(4)])
+    }
+    k.depth = d
+}
+fn Pad.bird_eye(mut k: Pad, o: V2, r: f32, hue: V3) {
+    let home = k.at
+    k.at = Place {}
+    k.scrub([circle(o, r)], chalk(bone(), fit(r * 0.6, 2.4, 5.0)).hard(1.0), Rub { turn: 0.6, gap: 0.42, rag: 0.1 })
+    k.trace_ring(circle(o, r * 0.74), on(bone(), hue, fit(r * 0.42, 1.9, 4.0)))
+    k.scrub([circle(o, r * 0.46)], crayon(soot(), fit(r * 0.5, 2.0, 4.0)).hard(1.0), Rub { turn: 0.4, gap: 0.42, rag: 0.0 })
+    k.at = home
+}
+
+pub fn Pad.rose_leaf(mut k: Pad, a: V2, b: V2, wide: f32, under: V3) {
+    let home = k.at
+    k.at = Place {}
+    let way = b.sub(a)
+    let long = way.len()
+    let bow_ = k.luck.sway(0.13)
+    let u = way.norm()
+    let v = u.side()
+    let mid: Vec<V2> = []
+    for i in 0..25 { let t = f(i) / 24.0; mid.push(a.go(way, t).go(v, bow_ * long * 4.0 * t * (1.0 - t))) }
+    let teeth: u64 = umax((long / 9.0).to_u64(), 4)
+    let ks: Vec<Knot> = [Knot { p: a, hard: true }]
+    let half = wide * 0.5
+    let shape_ = 0.72
+    for i in 0..teeth {
+        let t0 = (f(i) + 0.35) / f(teeth)
+        let t1 = (f(i) + 0.92) / f(teeth)
+        let w = half * power(sin(PI * power(min(t1, 0.995), 0.78)), shape_)
+        ks.push(Knot { p: at_share(mid, t0).go(v, half * 0.88 * power(sin(PI * power(t0, 0.78)), shape_)), hard: false })
+        ks.push(Knot { p: at_share(mid, min(t1 + 0.03, 1.0)).go(v, w * 1.06), hard: true })
+    }
+    ks.push(Knot { p: b, hard: true })
+    for i2 in 0..teeth {
+        let i = teeth - 1 - i2
+        let t0 = (f(i) + 0.35) / f(teeth)
+        let t1 = (f(i) + 0.92) / f(teeth)
+        let w = half * power(sin(PI * power(min(t1, 0.995), 0.78)), shape_)
+        ks.push(Knot { p: at_share(mid, min(t1 + 0.03, 1.0)).go(v, -w * 1.06), hard: true })
+        ks.push(Knot { p: at_share(mid, t0).go(v, -half * 0.88 * power(sin(PI * power(t0, 0.78)), shape_)), hard: false })
+    }
+    let edge = curve(ks, true)
+    k.claim(edge)
+    let turn = std.f32.atan2(way.y, way.x)
+    k.scrub([edge.clone()], crayon(under, fit(wide * 0.16, 3.0, 7.0)).hard(0.95), Rub { turn: turn + 0.9, gap: 0.8, rag: 0.3 })
+    k.scrub([edge.clone()], crayon(soot(), fit(wide * 0.16, 3.0, 7.0)).hard(1.0), Rub { turn: turn - 0.7, gap: 0.62, rag: 0.4 })
+    k.sketch_ring(edge, crayon(soot(), fit(wide * 0.07, 2.2, 3.4)).hard(1.0))
+    let vein = blade(fit(wide * 0.055, 1.6, 2.6)).hard(0.95)
+    k.trace(piece(mid, 0.03, 0.94), vein)
+    let n = umax(teeth - 1, 3)
+    for i in 0..n { for m in [-1.0f32, 1.0] {
+        let t = (f(i) + 0.6) / (f(n) + 0.6)
+        let o = at_share(mid, t * 0.86)
+        let w = half * power(sin(PI * power(min(t + 0.06, 0.99), 0.78)), shape_)
+        k.trace([o, o.go(u, long * 0.06).go(v, m * w * 0.42), o.go(u, long * 0.12).go(v, m * w * 0.78)], vein.wider(1.6))
+    } }
+    k.at = home
+}
+
+pub fn Pad.sword(mut k: Pad, hilt: V2, point: V2, sunk: f32, wide: f32, glass: V3, near: f32, far: f32) {
+    let home = k.at
+    let way = point.sub(hilt)
+    let long = way.len()
+    let u = way.norm()
+    k.at = Place { x: u, y: u.side().mul(-1.0), o: hilt }
+    if k.at.y.y < 0.0 { k.at = Place { y: k.at.y.mul(-1.0), ..k.at } }
+    let ink = crayon(soot(), 3.2).hard(1.0)
+    let turn = std.f32.atan2(u.y, u.x)
+    let w = wide
+    k.depth = near - 0.3
+    let p = k.at.of(v2(-86.0 * w / 10.0, 0.0))
+    let ball_ = circle(p, 15.0 * w / 10.0)
+    k.mass(ball_, 0.7)
+    k.sketch_ring(ball_, ink)
+    k.scrub([foil(p, 9.6 * w / 10.0, 4, turn)], crayon(glass, 4.0).hard(1.0), Rub { turn: 0.6, gap: 0.46, rag: 0.1 })
+    k.trace_ring(foil(p, 10.8 * w / 10.0, 4, turn), blade(1.8))
+    let e = w / 10.0
+    let guard_ = curve([Knot { p: k.at.of(v2(-11.0 * e, 0.0)), hard: false }, Knot { p: k.at.of(v2(-9.0 * e, 26.0 * e)), hard: false }, Knot { p: k.at.of(v2(-2.0 * e, 50.0 * e)), hard: false }, Knot { p: k.at.of(v2(7.0 * e, 63.0 * e)), hard: true }, Knot { p: k.at.of(v2(14.0 * e, 54.0 * e)), hard: true }, Knot { p: k.at.of(v2(7.0 * e, 44.0 * e)), hard: false }, Knot { p: k.at.of(v2(3.0 * e, 24.0 * e)), hard: false }, Knot { p: k.at.of(v2(6.0 * e, 0.0)), hard: false }, Knot { p: k.at.of(v2(3.0 * e, -24.0 * e)), hard: false }, Knot { p: k.at.of(v2(7.0 * e, -44.0 * e)), hard: false }, Knot { p: k.at.of(v2(14.0 * e, -54.0 * e)), hard: true }, Knot { p: k.at.of(v2(7.0 * e, -63.0 * e)), hard: true }, Knot { p: k.at.of(v2(-2.0 * e, -50.0 * e)), hard: false }, Knot { p: k.at.of(v2(-9.0 * e, -26.0 * e)), hard: false }], true)
+    k.mass(guard_, 0.9)
+    k.sketch_ring(guard_, ink)
+    for q in [-46.0f32, -30.0, 0.0, 30.0, 46.0] { k.dot(v2((if q == 0.0 { -2.0 } else { -1.0 }) * e, q * e), crayon(if q == 0.0 { glass } else { old_gold() }, fit((if q == 0.0 { 11.0 } else { 6.0 }) * e, 3.0, 12.0)).hard(1.0)) }
+    let grip = k.at
+    let hold = curve([Knot { p: grip.of(v2(-9.0 * e, 6.0 * e)), hard: true }, Knot { p: grip.of(v2(-38.0 * e, 8.4 * e)), hard: false }, Knot { p: grip.of(v2(-72.0 * e, 5.6 * e)), hard: true }, Knot { p: grip.of(v2(-72.0 * e, -5.6 * e)), hard: true }, Knot { p: grip.of(v2(-38.0 * e, -8.4 * e)), hard: false }, Knot { p: grip.of(v2(-9.0 * e, -6.0 * e)), hard: true }], true)
+    k.claim(hold)
+    k.at = Place {}
+    k.scrub([hold.clone()], crayon(oxblood(), 4.4).hard(1.0), Rub { turn: turn + 1.0, gap: 0.5, rag: 0.3 })
+    k.sketch_ring(hold, ink)
+    k.at = grip
+    for i in 0..7 { let x = -14.0 - f(i) * 9.0; k.tick(v2(x * e, -7.0 * e), v2((x - 6.0) * e, 7.0 * e), crayon(soot(), 2.8).hard(1.0)); k.tick(v2((x - 3.0) * e, -6.0 * e), v2((x - 9.0) * e, 6.0 * e), chalk(old_gold(), 1.6).hard(1.0)) }
+    for part in 0..2 {
+        let from = if part == 0 { 4.0 * e } else { long * sunk + 1.0 }
+        let to = if part == 0 { min(long * sunk, long) } else { long }
+        if to - from < 4.0 { continue }
+        k.depth = if part == 0 { near } else { far }
+        let up: Vec<V2> = []
+        let low: Vec<V2> = []
+        let n = umax(((to - from) / 4.0).to_u64(), 3)
+        for i in 0..n + 1 {
+            let x = mix(from, to, f(i) / f(n))
+            let h = min(w * mix(1.0, 0.72, x / long), (long - x) * 0.34) + 0.3
+            up.push(loose(grip.of(v2(x, -h))))
+            low.push(loose(grip.of(v2(x, h))))
+        }
+        let steel = strip(up, low)
+        k.claim(steel)
+        k.at = Place {}
+        k.scrub([steel.clone()], chalk(bone(), fit(w * 0.5, 3.4, 6.0)).hard(1.0), Rub { turn: turn + 0.5, gap: 0.46, rag: 0.2 })
+        k.at = grip
+        let x = from + 3.0
+        while x < to - w { k.tick(v2(x, w * 0.10), v2(x + w * 0.55, w * 0.74), pen(ultra(), 1.9)); if k.luck.often(0.62) { k.tick(v2(x + 2.0, w * 0.16), v2(x + w * 0.45, w * 0.70), pen(soot(), 1.8)) }; x += 4.6 * k.luck.span(0.8, 1.3) }
+        k.sketch(up, ink)
+        k.sketch(low, ink)
+        k.tick(v2(from + 2.0, 0.0), v2(max(to - w * 1.6, from + 3.0), 0.0), pen(soot(), 2.0))
+    }
+    k.at = home
+}
+
+pub fn heart_line() -> str { "0,-94! 24,-138 74,-164 128,-146 163,-98 163,-36 130,34 78,100 30,156 0,198! -30,156 -78,100 -130,34 -163,-36 -163,-98 -128,-146 -74,-164 -24,-138" }
+fn go_in(c: V2, round: [V2], t: f32, q: f32) -> V2 { c.lerp(at_share(round, std.f32.fract(t + 1.0)), q) }
+pub fn Pad.glass_heart(mut k: Pad, at: Place) {
+    let home = k.at
+    k.at = home.then(at)
+    let s = k.at.x.len()
+    let d = k.depth
+    let edge = k.area(heart_line())
+    let c = k.at.of(v2(0.0, 0.0))
+    let ink = crayon(soot(), fit(6.4 * s, 4.0, 7.6)).hard(1.0)
+    let lead = crayon(soot(), fit(3.0 * s, 2.2, 3.8)).hard(1.0)
+    k.at = Place {}
+    k.mass(edge[0], 0.9)
+    let round = evenly(edge[0], 1.5)
+    let glass: [V3; 9] = [crimson(), oxblood(), vermilion(), crimson(), old_gold(), oxblood(), crimson(), ultra(), vermilion()]
+    let kinds: [u32; 6] = [LATTICE, PLAIN, SCALES, STRIPES, PLAIN, WAVES]
+    let n: u64 = 24
+    for i in 0..n {
+        let t0 = (f(i) + 0.10) / f(n)
+        let t1 = (f(i) + 0.90) / f(n)
+        let m = (t0 + t1) * 0.5
+        let one = loosen(curve([Knot { p: go_in(c, round, t0, 0.655), hard: true }, Knot { p: go_in(c, round, t0, 0.82), hard: false }, Knot { p: go_in(c, round, mix(t0, m, 0.36), 0.91), hard: false }, Knot { p: go_in(c, round, m, 0.965), hard: true }, Knot { p: go_in(c, round, mix(t1, m, 0.36), 0.91), hard: false }, Knot { p: go_in(c, round, t1, 0.82), hard: false }, Knot { p: go_in(c, round, t1, 0.655), hard: true }], true))
+        let hue = glass[(i * 4 + i / 7) % 9]
+        let out = go_in(c, round, m, 1.0).sub(c)
+        let turn = std.f32.atan2(out.y, out.x)
+        k.pattern([one.clone()], Print { kind: kinds[(i * 5 + 1) % 6], ground: hue, figure: if light_of(hue) > 0.2 { oxblood() } else { old_gold() }, accent: bone(), size: fit(12.0 * s, 7.0, 15.0), turn, full: 1.0 })
+        k.trace_ring(one, lead)
+        k.trace_ring(grown(one, fit(3.0 * s, 2.4, 3.8)), blade(fit(2.0 * s, 1.6, 2.6)).hard(0.92))
+    }
+    let h: u64 = 13
+    for i in 0..h {
+        let m = (f(i) + 0.5) / f(h)
+        let w = 0.36 / f(h)
+        let one = loosen(curve([Knot { p: go_in(c, round, m, 0.33), hard: true }, Knot { p: go_in(c, round, m - w * 0.86, 0.46), hard: false }, Knot { p: go_in(c, round, m - w, 0.545), hard: false }, Knot { p: go_in(c, round, m, 0.625), hard: false }, Knot { p: go_in(c, round, m + w, 0.545), hard: false }, Knot { p: go_in(c, round, m + w * 0.86, 0.46), hard: false }], true))
+        let hue = [old_gold(), crimson(), lemon(), oxblood(), old_gold(), vermilion(), ultra()][(i * 3) % 7]
+        k.pattern([one.clone()], Print { kind: PLAIN, ground: hue, figure: hue, accent: hue, size: 10.0, turn: 0.4, full: 1.0 })
+        k.trace_ring(one, lead)
+        k.trace_ring(grown(one, fit(2.4 * s, 2.0, 3.2)), blade(fit(1.7 * s, 1.5, 2.3)).hard(0.9))
+    }
+    k.great_rose(c, 38.0 * s, 8, PI * 0.5, [crimson(), old_gold(), vermilion(), lemon(), oxblood()], [])
+    k.sketch_ring(edge[0], ink)
+    k.depth = d
+    k.at = home
+}
+pub fn Pad.blaze(mut k: Pad, foot: V2, wide: f32, high: f32, count: u64) {
+    let home = k.at
+    k.at = Place {}
+    let d = k.depth
+    let hues: [V3; 4] = [old_gold(), crimson(), lemon(), vermilion()]
+    for j in 0..count {
+        let i = if j % 2 == 0 { j / 2 } else { count - 1 - j / 2 }
+        let q = f(j) / f(umax(count - 1, 1))
+        let u = q * 2.0 - 1.0
+        let _ = i
+        k.depth = d + abs(u) * 0.5
+        let o = foot.add(v2(u * wide, abs(u) * abs(u) * high * 0.10))
+        let h = high * (1.0 - 0.50 * abs(u)) * k.luck.span(0.9, 1.1)
+        let w = wide / f(count) * 1.22
+        let bend_ = u * 0.34 * h
+        let one = curve([Knot { p: o.add(v2(-w * 0.7, 6.0)), hard: false }, Knot { p: o.add(v2(-w * 1.08 + bend_ * 0.12, -h * 0.26)), hard: false }, Knot { p: o.add(v2(-w * 0.34 + bend_ * 0.36, -h * 0.60)), hard: false }, Knot { p: o.add(v2(bend_ + w * 0.24, -h)), hard: true }, Knot { p: o.add(v2(bend_ * 0.44 + w * 0.72, -h * 0.60)), hard: false }, Knot { p: o.add(v2(w * 1.02 + bend_ * 0.14, -h * 0.26)), hard: false }, Knot { p: o.add(v2(w * 0.7, 6.0)), hard: false }], true)
+        k.claim(one)
+        let hue = hues[j % 4]
+        k.scrub([one.clone()], crayon(hue, fit(w * 0.34, 3.4, 6.4)).hard(1.0), Rub { turn: 1.35 + u * 0.2, gap: 0.5, rag: 0.3 })
+        k.sketch_ring(one, crayon(soot(), 3.0).hard(1.0))
+        k.trace(smooth([o.add(v2(0.0, 0.0)), o.add(v2(bend_ * 0.14 - w * 0.2, -h * 0.28)), o.add(v2(bend_ * 0.42 + w * 0.10, -h * 0.58)), o.add(v2(bend_ * 0.8 + w * 0.22, -h * 0.82))]), on(hue, if light_of(hue) > 0.2 { oxblood() } else { old_gold() }, 2.4))
+    }
+    k.depth = d
+    k.at = home
+}

@@ -1,0 +1,102 @@
+namespace doodle
+
+@derive(Copy)
+pub struct Vein { pub c: V3, pub dull: f32 }
+
+fn seams(p: V3, seed: u32) -> (f32, f32) {
+    let cx = floor(p.x)
+    let cy = floor(p.y)
+    let cz = floor(p.z)
+    let best: f32 = 9.0
+    let second: f32 = 9.0
+    let who: u32 = 0
+    for dz in 0..3 { for dy in 0..3 { for dx in 0..3 {
+        let gx = cx + f(dx) - 1.0
+        let gy = cy + f(dy) - 1.0
+        let gz = cz + f(dz) - 1.0
+        let h = hash(cell(gx) ^ hash(cell(gy) ^ hash(cell(gz) ^ seed)))
+        let o = v3(gx + unit(h), gy + unit(hash(h + 1)), gz + unit(hash(h + 2)))
+        let d = p.sub(o).len()
+        if d < best { second = best; best = d; who = h } else if d < second { second = d }
+    } } }
+    (second - best, unit(hash(who + 5)))
+}
+
+pub fn marble(p: V3, calm: f32) -> Vein {
+    let w = v3(
+        p.x + 50.0 * cloud3(p, 0.0085, 901, 3) + 10.0 * noise3(p.x * 0.045, p.y * 0.045, p.z * 0.045, 911)
+        p.y + 50.0 * cloud3(p, 0.0085, 902, 3) + 10.0 * noise3(p.x * 0.045, p.y * 0.045, p.z * 0.045, 912)
+        p.z + 50.0 * cloud3(p, 0.0085, 903, 3)
+    )
+    let fray = v3(noise3(p.x * 0.17, p.y * 0.17, p.z * 0.17, 915), noise3(p.x * 0.17, p.y * 0.17, p.z * 0.17, 916), noise3(p.x * 0.17, p.y * 0.17, p.z * 0.17, 917)).mul(1.9)
+    let q = v3(w.x * 0.82 + w.y * 0.57, (w.y * 0.82 - w.x * 0.57) * 0.44, w.z * 0.8).add(fray)
+    let thin = 0.35 + 1.9 * abs(noise3(p.x * 0.034, p.y * 0.034, p.z * 0.034, 933))
+    let where_ = step(-0.40, 0.14, noise3(p.x * 0.0065, p.y * 0.0065, p.z * 0.0065, 931))
+    let where2 = step(-0.24, 0.24, noise3(p.x * 0.012, p.y * 0.012, p.z * 0.012, 932))
+    let (big, tone_) = seams(q.mul(0.0125), 971)
+    let (small, tone2) = seams(q.mul(0.034), 981)
+    let a = abs(noise3(q.x * 0.0115, q.y * 0.0115, q.z * 0.0115, 921))
+    let strong = max(std.f32.exp(-power(big / (0.030 * thin), 1.5)) * where_, std.f32.exp(-power(a / (0.013 * thin), 1.5)) * where_)
+    let halo = max(std.f32.exp(-big / 0.13), std.f32.exp(-a / 0.060)) * where_
+    let fine = std.f32.exp(-power(small / (0.034 * thin), 1.5)) * where2 * (0.35 + 0.65 * where_)
+    let mist = step(-0.12, 0.32, cloud3(w, 0.012, 941, 4) + 0.16 * (tone_ - 0.5) + 0.07 * (tone2 - 0.5))
+    let keep = 1.0 - 0.58 * calm
+    let grey = v3(0.40, 0.42, 0.465)
+    let gold = v3(0.62, 0.48, 0.30)
+    let rust = step(0.04, 0.34, noise3(p.x * 0.013, p.y * 0.013, p.z * 0.013, 951))
+    let k = v3(0.935, 0.915, 0.875).lerp(v3(0.715, 0.730, 0.760), mist * 0.78 * (1.0 - 0.45 * calm))
+    k = k.lerp(grey.lerp(gold, rust * 0.5), halo * 0.46 * keep)
+    k = k.lerp(grey.lerp(gold, rust * 0.8), fine * 0.52 * keep)
+    k = k.lerp(v3(0.155, 0.165, 0.195).lerp(v3(0.36, 0.23, 0.11), rust * 0.55), strong * 0.80 * keep)
+    let grain = noise3(p.x * 1.15, p.y * 1.15, p.z * 1.15, 961) * 0.030 + noise3(p.x * 2.7, p.y * 2.7, p.z * 2.7, 962) * 0.034
+    Vein { c: k.mul(1.0 + grain), dull: sat(strong * 0.3) }
+}
+
+pub fn worn(p: V3, n: V3, raw: f32, torn: f32) -> V3 {
+    let e: f32 = 0.25
+    let h = relief(p, raw, torn)
+    let g = v3(relief(v3(p.x + e, p.y, p.z), raw, torn) - h, relief(v3(p.x, p.y + e, p.z), raw, torn) - h, relief(v3(p.x, p.y, p.z + e), raw, torn) - h).mul(1.0 / e)
+    n.sub(g.go(n, -g.dot(n))).norm()
+}
+fn relief(p: V3, raw: f32, torn: f32) -> f32 {
+    if torn > 0.02 {
+        let crystals = facet(p, 5.4, 1411) * 1.7 + facet(p, 2.1, 1413) * 0.85 + noise3(p.x * 1.3, p.y * 1.3, p.z * 1.3, 1415) * 0.20
+        return -torn * crystals + (1.0 - torn) * noise3(p.x * 0.16, p.y * 0.16, p.z * 0.16, 971) * 0.16
+    }
+    let soft = noise3(p.x * 0.16, p.y * 0.16, p.z * 0.16, 971) * 0.16
+    let rub = noise3(p.x * 0.55, p.y * 0.55, p.z * 0.55, 972) * 0.055
+    let pit = noise3(p.x * 0.62, p.y * 0.62, p.z * 0.62, 973)
+    let few = step(0.0, 0.35, noise3(p.x * 0.05, p.y * 0.05, p.z * 0.05, 974))
+    let small_pit = step(0.34, 0.70, noise3(p.x * 1.4, p.y * 1.4, p.z * 1.4, 975)) * step(-0.1, 0.4, noise3(p.x * 0.028, p.y * 0.028, p.z * 0.028, 976))
+    let sum = soft + rub - 0.42 * step(0.42, 0.62, pit) * few - 0.085 * small_pit
+    if raw <= 0.0 { return sum }
+    let patch = step(-0.02, 0.24, noise3(p.x * 0.015, p.y * 0.015, p.z * 0.015, 977))
+    if patch <= 0.0 { return sum }
+    let (o, border, who) = stand(v3(p.x * 0.026, p.y * 0.016, p.z * 0.026), 983)
+    let a = 0.95 + 0.75 * (unit(who) - 0.5) + (if unit(hash(who + 3)) > 0.72 { 1.3 } else { 0.0 })
+    let q = v3(p.x - o.x / 0.026, p.y - o.y / 0.016, p.z - o.z / 0.026)
+    let across = (q.x + 0.35 * q.z) * sin(a) - q.y * cos(a)
+    let along = (q.x + 0.35 * q.z) * cos(a) + q.y * sin(a)
+    let tooth = sin(across * 1.75 + 0.7 * noise3(p.x * 0.05, p.y * 0.05, p.z * 0.05, 979))
+    let blow = step(-0.30, 0.25, noise3(across * 0.22, along * 0.055, 7.0 * unit(hash(who + 9)), 980))
+    sum + raw * patch * 0.105 * tooth * blow * step(0.02, 0.16, border)
+}
+fn stand(p: V3, seed: u32) -> (V3, f32, u32) {
+    let cx = floor(p.x)
+    let cy = floor(p.y)
+    let cz = floor(p.z)
+    let best: f32 = 9.0
+    let second: f32 = 9.0
+    let who: u32 = 0
+    let mid = V3 {}
+    for dz in 0..3 { for dy in 0..3 { for dx in 0..3 {
+        let gx = cx + f(dx) - 1.0
+        let gy = cy + f(dy) - 1.0
+        let gz = cz + f(dz) - 1.0
+        let h = hash(cell(gx) ^ hash(cell(gy) ^ hash(cell(gz) ^ seed)))
+        let o = v3(gx + unit(h), gy + unit(hash(h + 1)), gz + unit(hash(h + 2)))
+        let d = p.sub(o).len()
+        if d < best { second = best; best = d; who = h; mid = o } else if d < second { second = d }
+    } } }
+    (mid, second - best, who)
+}

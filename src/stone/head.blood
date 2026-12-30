@@ -1,0 +1,311 @@
+namespace doodle
+
+pub struct Head {
+    table: Vec<f32>
+    lash: Vec<Lump>
+    under: Vec<Lump>
+    fold: Vec<Lump>
+    brow: Vec<Lump>
+    low: Vec<Lump>
+    mouth: Vec<Lump>
+    open: f32
+}
+const TW: u64 = 240
+const TH: u64 = 220
+const T_TOP: f32 = -64.0
+const T_LOW: f32 = 112.0
+const T_SIDE: f32 = 1.75
+const EAR: f32 = -85.0
+
+fn cuts_of() -> Vec<(f32, Vec<V2>)> {
+    [
+        (-64.0, [v2(0.0, -5.6), v2(15.0, -7.2), v2(30.0, -12.4), v2(45.0, -23.5), v2(56.0, -39.0), v2(63.5, -58.0), v2(67.5, -85.0)])
+        (-42.0, [v2(0.0, -0.8), v2(15.0, -2.1), v2(30.0, -7.0), v2(45.0, -17.6), v2(56.5, -34.0), v2(64.6, -56.0), v2(68.4, -85.0)])
+        (-24.0, [v2(0.0, -0.6), v2(15.0, -1.8), v2(30.0, -6.4), v2(43.0, -14.4), v2(54.4, -28.4), v2(63.0, -51.0), v2(67.4, -85.0)])
+        (-10.0, [v2(0.0, -3.2), v2(15.0, -5.4), v2(30.0, -10.6), v2(42.0, -18.0), v2(52.4, -30.4), v2(61.6, -52.0), v2(66.6, -85.0)])
+        (2.0, [v2(0.0, -4.8), v2(14.0, -7.6), v2(30.0, -12.4), v2(42.4, -18.8), v2(52.6, -30.6), v2(61.0, -53.0), v2(65.0, -85.0)])
+        (14.0, [v2(0.0, -5.2), v2(14.0, -7.0), v2(29.4, -10.4), v2(42.8, -16.4), v2(53.0, -28.6), v2(60.6, -50.0), v2(64.0, -85.0)])
+        (26.0, [v2(0.0, -4.8), v2(14.0, -6.2), v2(28.4, -9.2), v2(41.2, -15.6), v2(51.0, -27.8), v2(58.2, -48.0), v2(61.0, -85.0)])
+        (37.0, [v2(0.0, -3.8), v2(12.6, -5.0), v2(26.0, -8.8), v2(37.6, -16.2), v2(46.6, -28.8), v2(53.0, -48.0), v2(55.6, -85.0)])
+        (47.0, [v2(0.0, -3.2), v2(11.0, -4.7), v2(22.6, -9.2), v2(32.6, -17.4), v2(40.4, -30.0), v2(45.8, -49.0), v2(47.8, -85.0)])
+        (56.0, [v2(0.0, -4.4), v2(9.8, -5.9), v2(19.8, -10.2), v2(28.6, -18.6), v2(35.0, -31.4), v2(39.0, -49.4), v2(40.4, -85.0)])
+        (64.0, [v2(0.0, -5.6), v2(8.8, -7.0), v2(17.4, -11.2), v2(24.4, -19.8), v2(29.0, -32.4), v2(31.8, -49.4), v2(32.6, -85.0)])
+        (70.0, [v2(0.0, -6.6), v2(7.8, -8.0), v2(14.8, -12.4), v2(20.0, -21.0), v2(23.2, -33.2), v2(25.0, -50.0), v2(25.6, -85.0)])
+        (75.5, [v2(0.0, -8.6), v2(6.6, -10.0), v2(11.8, -14.4), v2(15.2, -22.8), v2(17.2, -34.6), v2(18.4, -51.0), v2(18.8, -85.0)])
+        (80.5, [v2(0.0, -13.0), v2(4.6, -14.2), v2(8.2, -18.2), v2(10.4, -26.0), v2(11.6, -37.0), v2(12.4, -53.0), v2(12.6, -85.0)])
+        (88.0, [v2(0.0, -24.0), v2(2.4, -25.0), v2(4.2, -28.0), v2(5.4, -34.0), v2(6.2, -43.0), v2(6.6, -56.0), v2(7.0, -85.0)])
+        (112.0, [v2(0.0, -44.0), v2(1.4, -45.0), v2(2.4, -48.0), v2(3.1, -53.0), v2(3.6, -60.0), v2(3.9, -71.0), v2(4.0, -85.0)])
+    ]
+}
+
+pub fn through(p: [V2], x: f32) -> f32 {
+    let n = p.len()
+    if x <= p[0].x { return p[0].y }
+    if x >= p[n - 1].x { return p[n - 1].y }
+    let i: u64 = 0
+    while x > p[i + 1].x { i += 1 }
+    let a = p[i]
+    let b = p[i + 1]
+    let h = b.x - a.x
+    let d = (b.y - a.y) / h
+    let before = if i > 0 { (a.y - p[i - 1].y) / (a.x - p[i - 1].x) } else { d }
+    let after = if i + 2 < n { (p[i + 2].y - b.y) / (p[i + 2].x - b.x) } else { d }
+    let m0 = if i == 0 { 0.0 } else { (before + d) * 0.5 }
+    let m1 = (after + d) * 0.5
+    let t = (x - a.x) / h
+    let t2 = t * t
+    let t3 = t2 * t
+    a.y * (2.0 * t3 - 3.0 * t2 + 1.0) + m0 * h * (t3 - 2.0 * t2 + t) + b.y * (3.0 * t2 - 2.0 * t3) + m1 * h * (t3 - t2)
+}
+
+pub fn Head.none() -> Head { Head { table: [], lash: [], under: [], fold: [], brow: [], low: [], mouth: [], open: 0.0 } }
+
+pub fn Head.new(open: f32) -> Head {
+    let cuts = cuts_of()
+    let rough: Vec<f32> = []
+    let turns: Vec<Vec<V2>> = []
+    for c in cuts {
+        let line: Vec<V2> = []
+        for q in c.1 {
+            let z = q.y - EAR
+            line.push(v2(std.f32.atan2(q.x, z), sqrt(q.x * q.x + z * z)))
+        }
+        turns.push(line)
+    }
+    for j in 0..TH {
+        let y = mix(T_TOP, T_LOW, f(j) / f(TH - 1))
+        for i in 0..TW {
+            let a = f(i) / f(TW - 1) * T_SIDE
+            let up: Vec<V2> = []
+            for q in 0..cuts.len() { up.push(v2(cuts[q].0, through(turns[q], a))) }
+            rough.push(through(up, y))
+        }
+    }
+    let table = rough
+    for _ in 0..10 {
+        let next: Vec<f32> = []
+        for j in 0..TH { for i in 0..TW {
+            let l = if i > 0 { i - 1 } else { 1 }
+            let r = umin(i + 1, TW - 1)
+            let u = if j > 0 { j - 1 } else { 0 }
+            let d = umin(j + 1, TH - 1)
+            next.push(table[j * TW + i] * 0.4 + (table[j * TW + l] + table[j * TW + r] + table[u * TW + i] + table[d * TW + i]) * 0.15)
+        } }
+        table = move next
+    }
+    let h = Head { table, lash: [], under: [], fold: [], brow: [], low: [], mouth: [], open }
+    h.set_lids()
+    h.set_brow()
+    h.set_mouth()
+    h
+}
+
+@inline
+fn Head.reach(h: Head, x: f32, y: f32, z: f32) -> f32 {
+    let a = sat(std.f32.atan2(x, z - EAR) / T_SIDE) * f(TW - 1)
+    let b = sat((y - T_TOP) / (T_LOW - T_TOP)) * f(TH - 1)
+    let i = umin(a.to_u64(), TW - 2)
+    let j = umin(b.to_u64(), TH - 2)
+    let u = a - f(i)
+    let v = b - f(j)
+    let at = j * TW + i
+    mix(mix(h.table[at], h.table[at + 1], u), mix(h.table[at + TW], h.table[at + TW + 1], u), v)
+}
+
+fn Head.bare(h: Head, x: f32, y: f32, z: f32) -> f32 {
+    let dz = z - EAR
+    let r = sqrt(x * x + dz * dz)
+    let side = (r - h.reach(x, y, z)) * 0.9
+    let face = smax(side, -50.0 - y, 16.0)
+    let skull = lump_far(ball(v3(0.0, -46.0, -86.5), v3(68.6, 71.0, 84.0), 0.0), v3(x, y, z))
+    let under = (y - 82.0 - 0.54 * (z + 16.0)) * 0.9
+    smax(smin(face, skull, 12.0), under, 7.0)
+}
+fn Head.on(h: Head, x: f32, y: f32) -> V3 {
+    let z: f32 = 30.0
+    for _ in 0..80 {
+        let d = h.bare(abs(x), y, z)
+        if d < 0.02 { break }
+        z -= d * 0.8
+    }
+    v3(x, y, z)
+}
+
+const EYE_X: f32 = 33.0
+const EYE_Y: f32 = 2.0
+const EYE_Z: f32 = -13.6
+const EYE_TURN: f32 = 0.27
+const EYE_IN: f32 = -17.6
+const EYE_OUT: f32 = 19.8
+@inline(always) fn eye_at(x: f32, y: f32, z: f32) -> V3 {
+    let dx = x - EYE_X
+    let dz = z - EYE_Z
+    v3(dx * cos(EYE_TURN) - dz * sin(EYE_TURN), y - EYE_Y, dx * sin(EYE_TURN) + dz * cos(EYE_TURN))
+}
+fn lid_out(u: f32, v: f32) -> f32 { -24.0 + 26.6 * sqrt(1.0 - (u / 34.0) * (u / 34.0) - (v / 31.0) * (v / 31.0)) }
+
+fn lid_low(s: f32) -> f32 { mix(5.0, -1.6, s) + 12.8 * power(sin(PI * power(s, 1.14)), 0.72) }
+fn lid_high(s: f32, open: f32) -> f32 {
+    let wide = mix(5.0, -1.6, s) - 18.5 * power(sin(PI * power(s, 0.82)), 0.58)
+    let shut = lid_low(s) - 0.2
+    mix(shut, wide, open)
+}
+
+@inline
+fn Head.bulge(h: Head) -> f32 { if h.open > 0.0 { 26.6 } else { 24.2 } }
+@inline
+fn Head.meld(h: Head) -> f32 { if h.open > 0.0 { 7.0 } else { 17.0 } }
+
+fn Head.lid_skin(h: Head, u: f32, v: f32) -> f32 {
+    let w: f32 = 14.0
+    for _ in 0..80 {
+        let x = EYE_X + u * cos(EYE_TURN) + w * sin(EYE_TURN)
+        let z = EYE_Z - u * sin(EYE_TURN) + w * cos(EYE_TURN)
+        let d = smin(h.bare(x, v + EYE_Y, z), lump_far(ball(v3(0.0, 0.0, -24.0), v3(34.0, 31.0, h.bulge()), 0.0), v3(u, v, w)), h.meld())
+        if d < 0.02 { break }
+        w -= d * 0.8
+    }
+    w
+}
+
+fn Head.set_lids(mut h: Head) {
+    let n: u64 = 26
+    let edge: Vec<V3> = []
+    for i in 0..n + 1 {
+        let s = f(i) / f(n)
+        let u = mix(EYE_IN, EYE_OUT, s)
+        let v = lid_high(s, h.open) - 0.7
+        edge.push(v3(u, v, if h.open > 0.0 { lid_out(u, v) + 0.7 } else { h.lid_skin(u, v) + 0.35 }))
+    }
+    if h.open <= 0.0 {
+        let cut: Vec<V3> = []
+        let deep: Vec<f32> = []
+        for i in 0..n + 1 {
+            let s = f(i) / f(n)
+            let r = 0.8 + 1.15 * step(0.0, 0.55, s) * step(1.06, 0.84, s)
+            let v = edge[i].y + 0.9 + 1.3 * step(0.0, 0.62, s) + r * 0.8
+            cut.push(v3(edge[i].x, v, h.lid_skin(edge[i].x, v) - 0.9))
+            deep.push(r)
+        }
+        for i in 0..n { h.under.push(limb(cut[i], deep[i], cut[i + 1], deep[i + 1], 0.5)) }
+    }
+    for i in 0..n {
+        let s = f(i) / f(n)
+        let s1 = f(i + 1) / f(n)
+        h.lash.push(limb(edge[i], 0.7 + 1.6 * step(0.0, 0.62, s), edge[i + 1], 0.7 + 1.6 * step(0.0, 0.62, s1), 0.5))
+    }
+    let way = edge[n].sub(edge[n - 3]).norm()
+    let bend = if h.open > 0.0 { v3(5.6, -0.4, -3.4) } else { v3(5.2, -3.0, -3.6) }
+    let mid = edge[n].go(way, 2.4).add(v3(0.6, 0.0, -0.8))
+    h.lash.push(limb(edge[n], 2.6, mid, 2.0, 0.8))
+    h.lash.push(limb(mid, 2.0, mid.add(bend.mul(1.35)), 0.2, 0.8))
+    if h.open <= 0.0 { return }
+    for i in 2..n - 1 {
+        let a = edge[i]
+        let b = edge[i + 1]
+        let rise = if h.open > 0.0 { 5.4 } else { 10.5 }
+        let pa = v3(a.x + 0.8, a.y - rise, lid_out(a.x + 0.8, a.y - rise) + 0.55)
+        let pb = v3(b.x + 0.8, b.y - rise, lid_out(b.x + 0.8, b.y - rise) + 0.55)
+        let w = (if h.open > 0.0 { 1.15 } else { 0.75 }) * power(sin(PI * f(i - 1) / f(n - 1)), 0.6)
+        h.fold.push(limb(pa, w, pb, w, 1.3))
+    }
+    if h.open <= 0.0 { return }
+    for i in 0..n {
+        let s = f(i) / f(n)
+        let s1 = f(i + 1) / f(n)
+        let ua = mix(EYE_IN, EYE_OUT, s)
+        let ub = mix(EYE_IN, EYE_OUT, s1)
+        let va = lid_low(s) + 0.8
+        let vb = lid_low(s1) + 0.8
+        h.low.push(limb(v3(ua, va, lid_out(ua, va) - 0.05), 0.7, v3(ub, vb, lid_out(ub, vb) - 0.05), 0.7, 1.1))
+    }
+}
+fn Head.set_brow(mut h: Head) {
+    let line = curve3([v3(14.5, -27.4, 0.6), v3(21.0, -30.6, 1.35), v3(30.0, -33.6, 1.55), v3(39.0, -34.2, 1.35), v3(47.0, -32.0, 1.0), v3(54.5, -27.0, 0.2)], 6)
+    for i in 0..line.len() - 1 {
+        let a = h.on(line[i].x, line[i].y)
+        let b = h.on(line[i + 1].x, line[i + 1].y)
+        h.brow.push(limb(a.add(v3(0.0, 0.0, -0.7)), line[i].z, b.add(v3(0.0, 0.0, -0.7)), line[i + 1].z, 1.6))
+    }
+}
+fn Head.set_mouth(mut h: Head) {
+    h.mouth.push(limb(v3(2.0, 52.9, -5.6), 2.6, v3(8.6, 54.5, -7.8), 0.8, 2.4))
+    h.mouth.push(limb(v3(0.0, 57.6, -7.2), 3.2, v3(2.8, 57.5, -7.4), 3.1, 3.0))
+    h.mouth.push(limb(v3(2.8, 57.5, -7.4), 3.1, v3(8.6, 55.3, -9.2), 0.8, 3.0))
+    let line = curve3([v3(0.0, 55.50, 0.86), v3(2.2, 55.0, 1.0), v3(4.8, 54.95, 0.92), v3(7.4, 54.75, 0.72), v3(9.6, 54.35, 0.46), v3(11.6, 53.9, 0.12)], 4)
+    for i in 0..line.len() - 1 {
+        let a = h.on(line[i].x, line[i].y)
+        let b = h.on(line[i + 1].x, line[i + 1].y)
+        let up = 0.75 * (1.0 - f(i) / f(line.len()))
+        h.mouth.push(limb(a.add(v3(0.0, 0.0, up)), line[i].z, b.add(v3(0.0, 0.0, up)), line[i + 1].z, 0.9).gone())
+    }
+    h.mouth.push(ball(v3(0.0, 63.0, -3.0), v3(5.2, 1.8, 2.2), 5.0).gone())
+}
+
+pub fn Head.dirt(h: Head, p: V3) -> f32 {
+    let e = eye_at(abs(p.x), p.y, p.z)
+    if abs(e.x) < 40.0 && abs(e.y) < 34.0 && p.z > -60.0 {
+        let d: f32 = 1.0e6
+        for one in h.under { d = min(d, lump_far(one, e)) }
+        return step(0.75, -0.05, d)
+    }
+    0.0
+}
+
+pub fn Head.far(h: Head, p: V3) -> f32 {
+    let x = abs(p.x)
+    let q = v3(x, p.y, p.z)
+    let d = h.bare(x, p.y, p.z)
+    if d > 16.0 || p.z < -60.0 { return d }
+    if p.y > -24.0 && p.y < 52.0 && x < 24.0 {
+        let q = v3(x, p.y + 0.8, p.z)
+        d = smin(d, lump_far(limb(v3(0.0, -6.0, -12.4), 5.0, v3(0.0, 14.0, -9.6), 4.2, 0.0), q), 10.0)
+        d = smin(d, lump_far(limb(v3(0.0, 14.0, -9.6), 4.2, v3(0.0, 31.0, 1.0), 3.2, 0.0), q), 8.0)
+        d = smin(d, lump_far(ball(v3(0.0, 32.4, 2.6), v3(3.5, 3.4, 4.2), 0.0), q), 3.4)
+        d = smin(d, lump_far(ball(v3(3.3, 34.2, -2.4), v3(2.4, 2.3, 3.6), 0.0), q), 4.4)
+        d = smax(d, -lump_far(ball(v3(2.2, 37.0, -0.6), v3(0.95, 0.65, 1.3), 0.0), q), 1.7)
+        d = smax(d, -lump_far(limb(v3(0.0, 43.0, -1.6), 0.8, v3(0.0, 50.0, -1.9), 1.1, 0.0), q), 2.6)
+    }
+    if p.y > 44.0 && p.y < 72.0 && x < 26.0 {
+        for one in h.mouth {
+            let e = lump_far(one, v3(x, p.y + 1.4, p.z))
+            d = if one.cut { smax(d, -e, one.soft) } else { smin(d, e, one.soft) }
+        }
+    }
+    if p.y < -16.0 && p.y > -42.0 { for one in h.brow { d = smin(d, lump_far(one, q), one.soft) } }
+    let e = eye_at(x, p.y, p.z)
+    if abs(e.x) < 40.0 && abs(e.y) < 34.0 {
+        d = smin(d, lump_far(ball(v3(0.0, 0.0, -24.0), v3(34.0, 31.0, h.bulge()), 0.0), e), h.meld())
+        for one in h.fold { d = smax(d, -lump_far(one, e), one.soft) }
+        let s = (e.x - EYE_IN) / (EYE_OUT - EYE_IN)
+        if h.open > 0.0 {
+            let t = sat(s)
+            let gap = max(max(lid_high(t, h.open) - e.y, e.y - lid_low(t)) * 0.8, max(-s, s - 1.0) * 37.0)
+            d = smax(d, -gap, 0.6)
+        }
+        for one in h.low { d = smin(d, lump_far(one, e), one.soft) }
+        d = min(d, ball_of_eye(e))
+        for one in h.under { d = smax(d, -lump_far(one, e), one.soft) }
+        for one in h.lash { d = smin(d, lump_far(one, e), one.soft) }
+    }
+    d
+}
+
+fn ball_of_eye(e: V3) -> f32 {
+    let d = lump_far(ball(v3(0.0, 0.0, -25.4), v3(32.0, 29.0, 24.4), 0.0), e)
+    let u = e.x - 0.2
+    let v = (e.y - 1.4) / 1.16
+    let r = sqrt(u * u + v * v)
+    if r > 15.0 || e.z < -14.0 { return d }
+    let ring = 0.85 * power(1.0 - sat(abs(r - 12.0) / 1.0), 1.4)
+    let dish = 1.7 * step(11.8, 5.6, r)
+    let hole = 2.4 * step(5.6, 4.4, r)
+    let a = std.f32.atan2(v, u)
+    let rays = 0.20 * step(6.0, 7.2, r) * step(11.4, 9.8, r) * sin(a * 30.0)
+    let hx = u + 4.4
+    let hy = v + 3.4
+    let gx = u - 4.4
+    let gy = v - 5.0
+    let spot = max(step(3.1, 2.3, sqrt(hx * hx + hy * hy)), step(1.9, 1.2, sqrt(gx * gx + gy * gy)))
+    d + mix(ring + dish + hole + rays, -0.1, spot)
+}

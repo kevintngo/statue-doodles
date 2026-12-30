@@ -1,0 +1,41 @@
+namespace doodle
+
+pub fn Pad.claim(mut k: Pad, shape: [V2]) { if k.depth > 0.0 { k.reserve(shape, k.depth) } }
+
+pub fn lancet(c: V2, r0: f32, r1: f32, a: f32, w: f32) -> Vec<V2> {
+    let u = aim(a, 1.0)
+    let v = u.side()
+    let h = r1 - r0
+    let o = c.go(u, r0)
+    let ks: Vec<Knot> = []
+    for q in [(-1.0f32, 0.0f32, true), (-1.05, 0.30, false), (-1.0, 0.55, false), (-0.64, 0.81, false), (0.0, 1.0, true), (0.64, 0.81, false), (1.0, 0.55, false), (1.05, 0.30, false), (1.0, 0.0, true)] {
+        ks.push(Knot { p: o.go(v, q.0 * w).go(u, q.1 * h), hard: q.2 })
+    }
+    loosen(curve(ks, true))
+}
+pub fn circle(c: V2, r: f32) -> Vec<V2> {
+    let out: Vec<V2> = []
+    let n = umax((r * 1.6).to_u64(), 16)
+    for i in 0..n { out.push(loose(c.add(aim(f(i) / f(n) * TAU, r)))) }
+    out
+}
+
+pub fn Pad.moon(mut k: Pad, c: V2, r: f32, turn: f32, thin: f32, p: Print, rim: V3) {
+    let o = k.at.of(c)
+    let home = k.at
+    k.at = Place {}
+    let rb = r * 0.86
+    let off = r * mix(0.74, 0.30, thin)
+    let horn = std.f32.acos((r * r + off * off - rb * rb) / (2.0 * off * r))
+    let back = std.f32.atan2(r * sin(horn), r * cos(horn) - off)
+    let mid = o.add(aim(turn, off))
+    let ks: Vec<Knot> = []
+    let n: u64 = 30
+    for i in 0..n + 1 { let a = turn + horn + f(i) / f(n) * (TAU - 2.0 * horn); ks.push(Knot { p: loose(o.add(aim(a, r))), hard: i == 0 || i == n }) }
+    for i in 1..n { let a = turn - back - f(i) / f(n) * (TAU - 2.0 * back); ks.push(Knot { p: loose(mid.add(aim(a, rb))), hard: false }) }
+    let edge = curve(ks, true)
+    k.claim(edge)
+    k.pattern([edge.clone()], p)
+    k.sketch_ring(edge, crayon(rim, min(max(r * 0.05, 2.4), 3.6)).hard(0.95))
+    k.at = home
+}

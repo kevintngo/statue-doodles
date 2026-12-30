@@ -1,0 +1,202 @@
+namespace doodle
+
+@derive(Copy)
+pub struct Window { pub w: u64, pub h: u64, pub ox: f32, pub oy: f32, pub zoom: f32 }
+
+@derive(Copy)
+struct Dot { c: V3, low: V3, base: V3, wax: f32, high: f32, fine: f32 }
+
+@derive(Copy)
+struct Near { r: f32, u: f32, v: f32, p: f32, thin: f32 }
+
+const NONE: f32 = 99.0
+
+pub fn rub_all(k: Pad, win: Window) -> Vec<V3> needs { std.tasks.Tasks } {
+    let band: u64 = 64
+    let piles: Vec<Vec<u32>> = []
+    for i in 0..(win.h + band - 1) / band { piles.push([]) }
+    for i in 0..k.marks.len() {
+        let m = k.marks[i]
+        if m.kind == FIX || m.kind == PASTE {
+            for p in mut piles { p.push(i.to_u32()) }
+            continue
+        }
+        let lo: f32 = 1.0e9
+        let hi: f32 = -1.0e9
+        let left: f32 = 1.0e9
+        let right: f32 = -1.0e9
+        for q in m.from.to_u64()..(m.from + m.count).to_u64() {
+            let t = k.touches[q]
+            lo = min(lo, t.y - t.w)
+            hi = max(hi, t.y + t.w)
+            left = min(left, t.x - t.w)
+            right = max(right, t.x + t.w)
+        }
+        if (right - win.ox) * win.zoom < 0.0 || (left - win.ox) * win.zoom > f(win.w) { continue }
+        let a = (lo - win.oy) * win.zoom - 2.0
+        let b = (hi - win.oy) * win.zoom + 2.0
+        if b < 0.0 || a > f(win.h) { continue }
+        for p in max(a, 0.0).to_u64() / band..umin(b.to_u64() / band + 1, piles.len()) { piles[p].push(i.to_u32()) }
+    }
+    let out = Vec.filled<V3>(win.w * win.h, V3 {})
+    std.tasks.par_for_chunks_mut(mut out, win.w * band, { b, mut rows =>
+        let here = Window { h: rows.len() / win.w, oy: win.oy + f(b * band) / win.zoom, ..win }
+        let dots: Vec<Dot> = Vec.with_capacity<Dot>(rows.len())
+        for i in 0..rows.len() {
+            let x = here.ox + (f(i % win.w) + 0.5) / win.zoom
+            let y = here.oy + (f(i / win.w) + 0.5) / win.zoom
+            let high = tooth(x, y)
+            let fine = fiber(x, y)
+            let c = bare(x, y, high, fine, k.paper)
+            dots.push(Dot { c, low: c, base: c, wax: 0.0, high, fine })
+        }
+        let near = Vec.filled<Near>(rows.len(), Near { r: NONE, u: 0.0, v: 0.0, p: 0.0, thin: 1.0 })
+        let hit: Vec<u32> = []
+        for i in piles[b] {
+            let m = k.marks[i.to_u64()]
+            if m.kind == FIX {
+                for d in mut dots { d.low = d.c }
+                continue
+            }
+            if m.kind == PASTE {
+                lay_photo(mut dots, here, k.cut)
+                continue
+            }
+            let fe = feel(m.kind)
+            go_along(mut near, mut hit, here, k.touches, m, fe.reach)
+            leave(mut dots, mut near, hit, here, m, fe)
+            hit.clear()
+        }
+        for i in 0..rows.len() { rows[i] = seen(dots[i]) }
+    })
+    out
+}
+
+fn lay_photo(mut dots: [Dot], win: Window, c: Cut) {
+    if c.w == 0 { return }
+    let lights: Vec<f32> = [from_screen(f(i) / 255.0) for i in 0..256]
+    let k = c.zoom / win.zoom
+    for i in 0..dots.len() {
+        let x0 = (win.ox + f(i % win.w) / win.zoom - c.ox) * c.zoom
+        let y0 = (win.oy + f(i / win.w) / win.zoom - c.oy) * c.zoom
+        if x0 < 0.0 || y0 < 0.0 || x0 + k >= f(c.w) || y0 + k >= f(c.h) { continue }
+        let sum = V3 {}
+        let all: f32 = 0.0
+        let count: f32 = 0.0
+        let ax = x0.to_u64()
+        let ay = y0.to_u64()
+        for y in ay..umax((y0 + k + 0.001).to_u64(), ay + 1) { for x in ax..umax((x0 + k + 0.001).to_u64(), ax + 1) {
+            let at = (y * c.w + x) * 4
+            let a = c.rgba[at + 3].to_f32() / 255.0
+            sum = sum.add(v3(lights[c.rgba[at].to_u64()], lights[c.rgba[at + 1].to_u64()], lights[c.rgba[at + 2].to_u64()]).mul(a))
+            all += a
+            count += 1.0
+        } }
+        if all <= 0.0 { continue }
+        let d = dots[i]
+        let a = all / count
+        let stone = sum.mul((1.0 + 0.020 * d.fine) / all)
+        let c1 = d.c.lerp(stone, a)
+        dots[i] = Dot { c: c1, low: d.low.lerp(stone, a), base: d.base.lerp(stone, a), wax: d.wax * (1.0 - a), high: d.high, fine: d.fine }
+    }
+}
+
+fn seen(d: Dot) -> V3 {
+    let g = d.fine * 0.75 + d.high * 0.35
+    let glint = g * (0.010 + 0.034 * d.wax) + max(g - 0.12, 0.0) * 0.085 * d.wax
+    v3(from_screen(to_screen(d.c.x) + glint), from_screen(to_screen(d.c.y) + glint), from_screen(to_screen(d.c.z) + glint))
+}
+
+fn go_along(mut near: [Near], mut hit: Vec<u32>, win: Window, touches: [Touch], m: Mark, reach: f32) {
+    let from = m.from.to_u64()
+    let far: f32 = 0.0
+    let z = win.zoom
+    for i in from..from + m.count.to_u64() - 1 {
+        let a = touches[i]
+        let b = touches[i + 1]
+        let ax = (a.x - win.ox) * z
+        let ay = (a.y - win.oy) * z
+        let bx = (b.x - win.ox) * z
+        let by = (b.y - win.oy) * z
+        let dx = bx - ax
+        let dy = by - ay
+        let long = sqrt(dx * dx + dy * dy)
+        let ar = a.w * 0.5 * z
+        let br = b.w * 0.5 * z
+        let wide = max(max(ar, br), 0.6)
+        let pad = wide * reach + 1.0
+        let lx = max(min(ax, bx) - pad, 0.0)
+        let ly = max(min(ay, by) - pad, 0.0)
+        let hx = min(max(ax, bx) + pad, f(win.w))
+        let hy = min(max(ay, by) + pad, f(win.h))
+        let start = far
+        far += long / z
+        if hx <= lx || hy <= ly { continue }
+        let inv = 1.0 / max(dx * dx + dy * dy, 0.0001)
+        let side = 1.0 / max(long, 0.01)
+        for y in ly.to_u64()..umin(hy.to_u64() + 1, win.h) {
+            let py = f(y) + 0.5 - ay
+            let row = y * win.w
+            for x in lx.to_u64()..umin(hx.to_u64() + 1, win.w) {
+                let qx = f(x) + 0.5 - ax
+                let t = sat((qx * dx + py * dy) * inv)
+                let ex = qx - dx * t
+                let ey = py - dy * t
+                let hw = ar + (br - ar) * t
+                let fat = max(hw, 0.6)
+                let r = sqrt(ex * ex + ey * ey) / fat
+                if r > reach { continue }
+                let at = row + x
+                let old = near[at].r
+                if r >= old { continue }
+                if old == NONE { hit.push(at.to_u32()) }
+                near[at] = Near { r, u: start + t * long / z, v: (qx * dy - py * dx) * side / z, p: a.p + (b.p - a.p) * t, thin: hw / fat }
+            }
+        }
+    }
+}
+
+fn leave(mut dots: [Dot], mut near: [Near], hit: [u32], win: Window, m: Mark, fe: Feel) {
+    for h in hit {
+        let at = h.to_u64()
+        let q = near[at]
+        near[at].r = NONE
+        let d = dots[at]
+        let x = win.ox + (f(at % win.w) + 0.5) / win.zoom
+        let y = win.oy + (f(at / win.w) + 0.5) / win.zoom
+        let r = q.r + (noise2(x * fe.rags, y * fe.rags, m.seed) + d.fine * 0.35) * fe.rough
+        let lean = 1.0 - step(fe.core, 1.0, r)
+        if lean <= 0.0 && m.kind != PIN && m.kind != BLADE { continue }
+        let streak = noise2(q.u * 0.016, q.v * 0.72, m.seed ^ 0x51) * fe.streak
+        let skip = noise2(q.u * 0.10, q.v * 0.24, m.seed ^ 0xA3) * fe.skip
+        let grain = (d.high * fe.grain + d.fine * fe.fine) * (1.0 - 0.6 * min(d.wax, 1.0))
+        let give = q.p * lean + grain + streak + skip - fe.need
+        let cover = step(0.0, fe.soft, give) * q.thin
+        if m.kind == PIN || m.kind == BLADE {
+            let burr = step(1.62, 1.18, r) * step(0.86, 1.12, r) * 0.26 * q.p
+            let to = if m.kind == PIN { d.low } else { d.base }
+            let c = d.c.mul(1.0 - burr).lerp(to, cover * fe.body)
+            dots[at] = Dot { c, wax: d.wax * (1.0 - cover * 0.8), ..d }
+            continue
+        }
+        if cover <= 0.0 { continue }
+        let hollow = step(-0.16, -0.62, d.high * 0.55 + d.fine * 0.55)
+        let a = sat(cover * (fe.body + d.fine * fe.speck + d.high * fe.speck * 0.5) * (1.0 - 0.72 * hollow))
+        let c = m.color.mul(1.0 - 0.10 * sat(give) + 0.10 * d.fine + 0.05 * skip)
+        let under = v3(d.c.x * min(c.x * 1.35 + 0.06, 1.0), d.c.y * min(c.y * 1.35 + 0.06, 1.0), d.c.z * min(c.z * 1.35 + 0.06, 1.0))
+        dots[at] = Dot { c: d.c.lerp(c.lerp(under, fe.clear), a), wax: d.wax + (1.0 - d.wax) * a * fe.wax, ..d }
+    }
+}
+
+pub fn picture(px: Vec<V3>, w: u64) -> image.Image needs { std.tasks.Tasks } {
+    let out = Vec.filled<u8>(px.len() * 4, 255)
+    std.tasks.par_for_chunks_mut(mut out, w * 16, { b, mut run =>
+        for i in 0..run.len() / 4 {
+            let c = px[b * w * 4 + i]
+            run[i * 4] = (to_screen(c.x) * 255.0 + 0.5).to_u8()
+            run[i * 4 + 1] = (to_screen(c.y) * 255.0 + 0.5).to_u8()
+            run[i * 4 + 2] = (to_screen(c.z) * 255.0 + 0.5).to_u8()
+        }
+    })
+    image.Image { w: w.to_u32(), h: (px.len() / w).to_u32(), pixels: out }
+}

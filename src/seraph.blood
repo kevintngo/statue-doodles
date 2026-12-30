@@ -1,0 +1,146 @@
+namespace doodle
+
+@derive(Copy)
+pub struct Feather { pub a: V2, pub b: V2, pub wide: f32, pub bow: f32, pub style: u64, pub hue: V3, pub dark: V3, pub light: V3, pub depth: f32 }
+fn Feather.mid(q: Feather) -> Vec<V2> {
+    let way = q.b.sub(q.a)
+    let side = way.side()
+    let steps = umax((way.len() / 3.0).to_u64(), 8)
+    let out: Vec<V2> = []
+    for i in 0..steps + 1 {
+        let t = f(i) / f(steps)
+        out.push(loose(q.a.go(way, t).go(side, q.bow * 4.0 * t * (1.0 - t))))
+    }
+    out
+}
+fn vane(t: f32) -> f32 { (0.36 + 0.64 * step(0.0, 0.40, t)) * sqrt(1.0 - power(max(t - 0.68, 0.0) / 0.32, 2.3)) }
+fn Feather.edges(q: Feather, mid: [V2]) -> (Vec<V2>, Vec<V2>) {
+    let half = q.wide * 0.5
+    sides(mid, { t => half * vane(t) })
+}
+fn across(mid: [V2], edge: [V2], t: f32, u: f32) -> V2 { at_share(mid, t).lerp(at_share(edge, t), u) }
+
+fn Pad.night_feather(mut k: Pad, q: Feather) {
+    let home = k.at
+    k.at = Place {}
+    k.depth = q.depth
+    let mid = q.mid()
+    let (left, right) = q.edges(mid)
+    let way = q.b.sub(q.a)
+    let long = way.len()
+    let slant = std.f32.atan2(way.y, way.x)
+    let body = strip(left, right)
+    let tip = fit(q.wide * 0.22, 3.4, 8.0)
+    let line = fit(q.wide * 0.055, 1.6, 2.7)
+    k.scrub([body.clone()], crayon(q.hue, tip).hard(0.95), Rub { turn: slant + 0.5, gap: 0.8, rag: 0.4 })
+    k.scrub([body.clone()], crayon(soot(), tip).hard(1.0), Rub { turn: slant - 0.35, gap: 0.62, rag: 0.4 })
+    let both = [left.clone(), right.clone()]
+    let light = on(soot(), q.light, line)
+    if q.style == 0 {
+        let n = umax((long / 9.0).to_u64(), 4)
+        for e in both { for i in 1..n {
+            if k.luck.often(0.10) { continue }
+            let t = f(i) / f(n) * 0.93
+            k.trace([across(mid, e, t, 0.08), across(mid, e, min(t + 0.030, 1.0), 0.48), across(mid, e, min(t + 0.066, 1.0), 0.88)], light)
+        } }
+    } else if q.style == 1 {
+        k.pattern([body.clone()], Print { kind: SCALES, ground: soot(), figure: q.light, accent: crimson(), size: fit(q.wide * 0.36, 9.0, 17.0), turn: slant - PI * 0.5, full: 0.4 })
+    } else if q.style == 2 {
+        let n = umax((long / 15.0).to_u64(), 3)
+        for i in 1..n { let t = f(i) / f(n) * 0.90; k.trace([across(mid, left, min(t + 0.05, 1.0), 0.84), at_share(mid, t), across(mid, right, min(t + 0.05, 1.0), 0.84)], light.wider(line * (if i % 3 == 0 { 2.2 } else { 1.2 }))) }
+    } else if q.style == 3 {
+        for e in both { for i in 0..3 {
+            let u = 0.26 + f(i) * 0.26
+            let run: Vec<V2> = []
+            for j in 0..22 { run.push(across(mid, e, 0.06 + f(j) / 21.0 * (0.90 - 0.13 * u), u)) }
+            k.trace(run, light)
+        } }
+    } else {
+        let n = umax((long / fit(q.wide * 0.42, 8.0, 16.0)).to_u64(), 3)
+        for e in both { for i in 1..n { let t = f(i) / f(n) * 0.93; k.dot(across(mid, e, t, 0.52), on(soot(), q.light, fit(q.wide * 0.11, 2.6, 5.6))) } }
+    }
+    k.trace(piece(mid, 0.0, 0.95), on(soot(), bone(), line * 1.25))
+    k.sketch(left, crayon(soot(), line * 1.4).hard(1.0))
+    k.sketch(right, crayon(soot(), line * 1.4).hard(1.0))
+    k.at = home
+}
+
+@derive(Copy)
+pub struct Gaze { pub t: f32, pub far: f32, pub r: f32, pub hue: u64, pub turn: f32 = 0.0, pub wet: bool = false }
+
+pub fn Pad.night_wing(mut k: Pad, arm: [V2], tips: [V2], m: f32, depth: f32, gazes: [Gaze]) {
+    let irises: [(V3, V3); 4] = [(crimson(), old_gold()), (old_gold(), oxblood()), (ultra(), bone()), (deep_teal(), lemon())]
+    let spots: Vec<V2> = []
+    k.at = Place {}
+    k.depth = depth - 4.0
+    for q in gazes {
+        let o = at_share(arm, q.t).lerp(at_share(tips, power(q.t, 0.92)), q.far)
+        spots.push(o)
+        let h = irises[q.hue]
+        k.claim(blob(o, q.r * 1.12, q.r * 0.62, m * q.turn, 0.02, 3))
+        k.vigil(put(o.x, o.y, 1.0, m * q.turn), q.r, h.0, h.1, 0, q.wet)
+    }
+    let all: Vec<Feather> = []
+    let rows: [(u64, f32, f32, f32); 4] = [(15, 1.0, 1.16, 0.07), (13, 0.68, 1.12, 0.07), (13, 0.44, 1.06, 0.04), (16, 0.22, 1.02, 0.02)]
+    let round = length_of(tips)
+    let under: [V3; 6] = [ultra(), midnight(), ultra(), oxblood(), midnight(), deep_teal()]
+    let at: u64 = 0
+    for r in 0..4 {
+        let (n, share, fat, from) = rows[r]
+        for i in 0..n {
+            let j = n - 1 - i
+            let t = from + (1.0 - from) * (f(j) + 0.5) / f(n)
+            let a = at_share(arm, t)
+            let end = at_share(tips, power(sat((t - from) / (1.0 - from)), 0.92))
+            let b = a.lerp(end, share * k.luck.span(0.95, 1.04))
+            let wide = mix(length_of(arm) * (1.0 - from), round * share, 0.54) / f(n) * fat
+            let style: u64 = if r == 0 { [0u64, 0, 3, 0, 2, 0, 0, 4][(i * 3 + 1) % 8] } else if r == 1 { [1u64, 0, 2, 0, 1, 4][(i * 5) % 6] } else if r == 2 { [0u64, 2, 1, 3, 0][(i * 3) % 5] } else { [1u64, 4, 1, 2][i % 4] }
+            let light = if style == 1 { old_gold() } else if style == 2 { crimson() } else if style == 4 { if i % 2 == 0 { old_gold() } else { bone() } } else { bone() }
+            all.push(Feather { a, b, wide, bow: m * (0.045 + 0.05 * t) * (if r == 0 { 1.0 } else { 0.6 }), style, hue: under[(at * 5 + r) % 6], dark: soot(), light, depth: depth - f(r) * 0.6 - f(i) * 0.012 })
+            at += 1
+        }
+    }
+    for q in all { let mid = q.mid(); let (l, r) = q.edges(mid); k.reserve(grown(strip(l, r), 1.9), q.depth); k.reserve(strip(l, r), q.depth) }
+    for q in all { k.night_feather(q) }
+    k.depth = depth - 3.0
+    let (up, down) = sides(arm, { t => mix(16.0, 8.0, t) })
+    let bone_ = strip(up, down)
+    k.mass(bone_, 0.6)
+    k.pattern([bone_.clone()], Print { kind: SCALES, ground: soot(), figure: old_gold(), accent: crimson(), size: 13.0, turn: -0.7 * m, full: 0.4 })
+    k.sketch(up, crayon(soot(), 3.4).hard(1.0))
+    k.sketch(down, crayon(soot(), 3.0).hard(1.0))
+    k.depth = depth - 4.1
+    for i in 0..gazes.len() {
+        let q = gazes[i]
+        let o = spots[i]
+        let n = umax((q.r * 0.62).to_u64(), 12)
+        for j in 0..n {
+            let a = f(j) / f(n) * TAU
+            let u = v2(cos(a) * q.r * 1.22, sin(a) * q.r * 0.76).turn(m * q.turn)
+            let w = v2(cos(a) * q.r * (if j % 2 == 0 { 1.56 } else { 1.38 }), sin(a) * q.r * (if j % 2 == 0 { 1.12 } else { 0.94 })).turn(m * q.turn)
+            k.tick(o.add(u), o.add(w), blade(fit(q.r * 0.055, 1.6, 2.8)).hard(0.95))
+        }
+    }
+    k.depth = depth
+}
+
+pub fn Pad.black_moon(mut k: Pad, c: V2, r: f32, turn: f32, lit: f32, hue: V3) {
+    let home = k.at
+    k.at = Place {}
+    let u = aim(turn, 1.0)
+    let v = u.side()
+    let round = circle(c, r)
+    k.mass(round, 0.7)
+    k.sketch_ring(round, crayon(soot(), 3.2).hard(1.0))
+    if lit > 0.02 {
+        let shine: Vec<V2> = []
+        let n: u64 = 40
+        let bulge = r * 0.92 * (1.0 - 2.0 * lit)
+        for i in 0..n + 1 { let a = -PI * 0.5 + f(i) / f(n) * PI; shine.push(loose(c.go(u, r * 0.92 * cos(a)).go(v, r * 0.92 * sin(a)))) }
+        for i in 0..n + 1 { let a = PI * 0.5 - f(i) / f(n) * PI; shine.push(loose(c.go(u, bulge * cos(a)).go(v, r * 0.92 * sin(a)))) }
+        k.scrub([shine.clone()], on(soot(), hue, fit(r * 0.18, 3.0, 6.0)).hard(1.0), Rub { turn: turn + 0.8, gap: 0.48, rag: 0.2 })
+        k.trace_ring(shine, crayon(soot(), 2.2).hard(1.0))
+    }
+    k.trace_ring(circle(c, r * 1.24), crayon(old_gold(), 2.6).hard(1.0))
+    k.at = home
+}

@@ -1,0 +1,242 @@
+namespace doodle
+
+fn gate_side(m: f32, off: f32) -> Vec<V2> {
+    let half: f32 = 432.0 + off
+    let tip = v2(600.0, 100.0 - off * 1.14)
+    let a = v2(600.0 + m * half, 580.0)
+    let out: Vec<V2> = []
+    for q in edged([v2(a.x, 1512.0), a]) { out.push(q) }
+    let arc = smooth([a, v2(mix(a.x, tip.x, 0.035), mix(a.y, tip.y, 0.27)), v2(mix(a.x, tip.x, 0.155), mix(a.y, tip.y, 0.53)), v2(mix(a.x, tip.x, 0.365), mix(a.y, tip.y, 0.755)), v2(mix(a.x, tip.x, 0.65), mix(a.y, tip.y, 0.915)), tip])
+    for i in 1..arc.len() { out.push(arc[i]) }
+    out
+}
+
+fn Pad.gate_stones(mut k: Pad) {
+    let home = k.at
+    k.at = Place {}
+    let d = k.depth
+    let dark = crayon(soot(), 4.0).hard(1.0)
+    let prints: [Print; 8] = [
+        Print { kind: SCALES, ground: bone(), figure: verdigris(), accent: rust(), size: 19.0, turn: 0.0, full: 1.0 }, Print { kind: FLOWERS, ground: soot(), figure: bone(), accent: gilt(), size: 25.0, turn: 0.2, full: 1.0 }
+        Print { kind: CURLS, ground: verdigris(), figure: bone(), accent: soot(), size: 27.0, turn: 0.2, full: 1.0 }, Print { kind: LATTICE, ground: oxblood(), figure: bone(), accent: gilt(), size: 22.0, turn: 0.6, full: 1.0 }
+        Print { kind: ZIGZAG, ground: bone(), figure: soot(), accent: rust(), size: 15.0, turn: 0.0, full: 1.0 }, Print { kind: STARS, ground: soot(), figure: bone(), accent: gilt(), size: 23.0, turn: 0.3, full: 1.0 }
+        Print { kind: WAVES, ground: verdigris(), figure: soot(), accent: bone(), size: 15.0, turn: 0.0, full: 1.0 }, Print { kind: DOTS, ground: rust(), figure: bone(), accent: soot(), size: 17.0, turn: 0.2, full: 1.0 }
+    ]
+    for side in 0..2 {
+        let m: f32 = if side == 0 { -1.0 } else { 1.0 }
+        let a = gate_side(m, 14.0)
+        let b = gate_side(m, 84.0)
+        let long = length_of(a)
+        let count: u64 = 17
+        for i in 0..count {
+            let t0 = f(i) / f(count) + 0.0028
+            let t1 = (f(i) + 1.0) / f(count) - 0.0028
+            let one: Vec<V2> = []
+            for j in 0..9 { one.push(by_length(a, long, mix(t0, t1, f(j) / 8.0))) }
+            let lb = length_of(b)
+            for j in 0..9 { one.push(by_length(b, lb, mix(t1, t0, f(j) / 8.0))) }
+            let block = loosen(one)
+            k.claim(block)
+            let behind_beast = i == 12 + side
+            k.pattern([block.clone()], prints[if behind_beast { 3 } else { (i * 3 + side * 5) % 8 }])
+            k.sketch_ring(block, dark)
+        }
+        k.depth = d + 0.1
+        let inner = gate_side(m, 0.0)
+        k.trace(inner, crayon(soot(), 5.0).hard(1.0))
+        k.trace(gate_side(m, 6.0), crayon(rust(), 3.4).hard(1.0))
+        let edge = gate_side(m, 88.0)
+        k.trace(edge, crayon(soot(), 5.4).hard(1.0))
+        let far = length_of(edge) * 0.52
+        while far < length_of(edge) * 0.965 {
+            let t = far / length_of(edge)
+            let o = by_length(edge, length_of(edge), t)
+            let u = by_length(edge, length_of(edge), t + 0.01).sub(o).norm()
+            let v = u.side().mul(m)
+            if v.dot(o.sub(v2(600.0, 700.0))) < 0.0 { v = v.mul(-1.0) }
+            k.iron_leaf(o.go(v, 2.0), v.go(u, 0.55), 17.0)
+            far += 62.0
+        }
+        k.depth = d
+    }
+    k.at = home
+}
+fn by_length(path: [V2], long: f32, t: f32) -> V2 {
+    let want = fit(t, 0.0, 1.0) * long
+    let far: f32 = 0.0
+    for i in 1..path.len() {
+        let step_ = path[i].sub(path[i - 1]).len()
+        if far + step_ >= want && step_ > 0.0 { return path[i - 1].lerp(path[i], (want - far) / step_) }
+        far += step_
+    }
+    path[path.len() - 1]
+}
+
+fn Pad.keyhole(mut k: Pad, c: V2) {
+    let home = k.at
+    k.at = put(c.x, c.y, 1.0, 0.0)
+    let own = k.at
+    let d = k.depth
+    let ink = crayon(soot(), 4.6).hard(1.0)
+    let plate = k.area("0,-184! 20,-150 48,-138! 92,-128 126,-94 134,-44! 158,-16 150,20 124,34! 112,64 122,96 146,118! 134,150 140,176 154,196! -154,196! -140,176 -134,150 -146,118! -122,96 -112,64 -124,34! -150,20 -158,-16 -134,-44! -126,-94 -92,-128 -48,-138! -20,-150")
+    let hole = k.area("-34,64! -70,34 -86,-14 -70,-62 -34,-88 0,-94 34,-88 70,-62 86,-14 70,34 34,64! 66,130 92,196! -92,196! -66,130")
+    k.depth = d + 0.1
+    k.claim(plate[0])
+    k.at = Place {}
+    k.pattern([plate[0].clone(), hole[0].clone()], Print { kind: CURLS, ground: rust(), figure: oxblood(), accent: gilt(), size: 33.0, turn: 0.3, full: 1.0 })
+    k.at = own
+    k.sketch_ring(plate[0], ink)
+    for m in [-1.0f32, 1.0] {
+        for q in [("0,-168 16,-146 46,-126 86,-116 112,-86 120,-46", 1.0f32), ("138,-22 136,6 112,22", 1.0), ("100,62 108,98 128,122 120,150 126,176", 1.0)] { let line = k.path(q.0); let own_line: Vec<V2> = []; for p in line { own_line.push(v2(c.x + m * (p.x - c.x), p.y)) }; k.trace(smooth(own_line), chalk(bone(), 3.0).hard(1.0)) }
+        for q in [(0.0f32, -128.0f32), (74.0, -100.0), (112.0, -28.0), (92.0, 48.0), (104.0, 150.0)] { k.dot(v2(m * q.0, q.1), chalk(bone(), 8.0).hard(1.0)); k.dot(v2(m * q.0, q.1), crayon(verdigris(), 4.6).hard(1.0)) }
+    }
+    k.depth = d
+    k.claim(hole[0])
+    k.at = Place {}
+    k.scrub([hole[0].clone()], crayon(ultra(), 9.0).hard(1.0), Rub { turn: 0.3, gap: 0.8, rag: 0.4 })
+    k.scrub([hole[0].clone()], crayon(soot(), 8.0).hard(1.0), Rub { turn: 1.0, gap: 0.46, rag: 0.4 })
+    k.at = own
+    k.sketch_ring(hole[0], ink)
+    k.trace_ring(grown(hole[0], 5.0), chalk(pale_gold(), 3.4).hard(1.0))
+    k.depth = d - 0.1
+    let steps: u64 = 9
+    for i in 0..steps {
+        let t = f(i) / f(steps)
+        let y = mix(190.0, 34.0, power(t, 0.74))
+        let y2 = mix(190.0, 34.0, power((f(i) + 0.62) / f(steps), 0.74))
+        let w = mix(76.0, 9.0, power(t, 0.72))
+        let x = 13.0 * sin(t * 3.4)
+        let tread = k.area("${x - w},${y}! ${x + w},${y}! ${x + w * 0.94},${y2}! ${x - w * 0.94},${y2}!")
+        k.scrub(tread, chalk(if i % 2 == 0 { bone() } else { pale_gold() }, fit(mix(6.0, 2.6, t), 2.6, 6.0)).hard(1.0), Rub { turn: 0.05, gap: 0.44, rag: 0.1 })
+    }
+    for q in [(-44.0f32, -36.0f32, 12.0f32), (36.0, -50.0, 15.0), (2.0, -70.0, 8.0), (56.0, -8.0, 8.0), (-58.0, 2.0, 7.0), (-14.0, -30.0, 6.0), (18.0, -14.0, 6.0), (-30.0, 24.0, 6.0), (38.0, 22.0, 7.0), (-24.0, -64.0, 6.0), (60.0, -34.0, 5.0)] { let o = own.of(v2(q.0, q.1)); k.at = Place {}; k.star(o, q.2, if q.2 > 10.0 { 6 } else { 4 }, chalk(if q.2 > 10.0 { pale_gold() } else { bone() }, 2.8).hard(1.0)); k.at = own }
+    for i in 0..40 { let q = v2(k.luck.sway(70.0), k.luck.span(-86.0, 60.0)); if inside([hole[0].clone()], own.of(q)) { k.dot(q, chalk(bone(), k.luck.span(2.0, 3.6)).hard(1.0)) } }
+    k.depth = d
+    k.at = home
+}
+
+fn Pad.drips(mut k: Pad, count: u64) {
+    let home = k.at
+    k.at = Place {}
+    let x: f32 = 262.0
+    let step_ = 676.0 / f(count)
+    for i in 0..count {
+        let at_x = x + step_ * (f(i) + k.luck.span(0.1, 0.9))
+        let low: f32 = 0.0
+        let y: f32 = 1120.0
+        while y > 500.0 {
+            if k.cut.solid(at_x, y) > 0.5 { low = y; break }
+            y -= 2.0
+        }
+        if low < 520.0 { continue }
+        let long = k.luck.span(40.0, 250.0) * (if k.luck.often(0.25) { 1.6 } else { 1.0 })
+        let p: Vec<V2> = []
+        let sway_ = k.luck.sway(5.0)
+        for j in 0..9 { let t = f(j) / 8.0; p.push(v2(at_x + sway_ * sin(t * 5.0) + k.luck.sway(1.4), low - 6.0 + long * t)) }
+        let path = smooth(p)
+        k.trace(path, crayon(verdigris(), k.luck.span(4.0, 7.4)).hard(1.0))
+        k.trace(piece(path, 0.0, k.luck.span(0.4, 0.8)), chalk(paint(128.0, 196.0, 178.0), 2.6).hard(1.0))
+        let end = at_share(path, 1.0)
+        let r = k.luck.span(5.0, 8.4)
+        let bead = curve([Knot { p: end.add(v2(0.0, -r * 2.2)), hard: true }, Knot { p: end.add(v2(r, 0.0)), hard: false }, Knot { p: end.add(v2(0.0, r * 1.1)), hard: false }, Knot { p: end.add(v2(-r, 0.0)), hard: false }], true)
+        k.scrub([bead.clone()], crayon(verdigris(), 4.0).hard(1.0), Rub { turn: 1.2, gap: 0.40, rag: 0.0 })
+        k.dot(end.add(v2(-r * 0.3, -r * 0.2)), chalk(bone(), 2.8).hard(1.0))
+    }
+    k.at = home
+}
+
+fn Pad.spout(mut k: Pad, from: V2, m: f32) {
+    let home = k.at
+    k.at = Place {}
+    for i in 0..11 {
+        let e = f(i) / 10.0
+        let far = 24.0 + 46.0 * e + k.luck.sway(4.0)
+        let p: Vec<V2> = [from.add(v2(k.luck.sway(4.0), k.luck.sway(6.0)))]
+        for j in 1..15 { let t = f(j) / 14.0; p.push(v2(from.x + m * far * power(min(t * 3.0, 1.0), 0.6) + 5.0 * sin(t * 19.0 + e * 5.0) + k.luck.sway(1.6), from.y - 10.0 * (1.0 - t) + (1580.0 - from.y) * power(t, 1.25))) }
+        let path = smooth(p)
+        k.trace(if i % 3 == 0 { path.clone() } else { piece(path, 0.0, k.luck.span(0.62, 1.0)) }, if i % 3 == 1 { chalk(bone(), 3.4).hard(1.0) } else { crayon(if i % 3 == 0 { verdigris() } else { deep_teal() }, k.luck.span(3.4, 5.6)).hard(1.0) })
+    }
+    for _ in 0..26 { let y = k.luck.span(from.y + 80.0, 1560.0); k.drop(v2(from.x + m * k.luck.span(6.0, 84.0), y), k.luck.span(5.0, 9.0), verdigris()) }
+    k.at = home
+}
+
+fn Pad.before_the_gate(mut k: Pad) {
+    k.luck = dice(6117)
+    k.at = Place {}
+    k.depth = 3.0
+    k.folk(put(812.0, 1514.0, 1.02, 0.0), LOAD_KEY, vermilion(), soot(), pale_gold())
+    k.depth = 3.4
+    k.great_key(put(802.0, 1396.0, 0.98, -0.05), bone())
+    k.depth = 2.6
+    k.folk(put_back(606.0, 1498.0, 0.86, 0.0), LAMP, verdigris(), soot(), gilt())
+    k.depth = 4.0
+    for q in [(96.0f32, 1240.0f32, 62.0f32, 128.0f32), (214.0, 1330.0, 54.0, 176.0), (22.0, 1370.0, 50.0, 36.0), (312.0, 1420.0, 44.0, 262.0)] { k.thistle(v2(q.3, 1630.0), v2(q.0, q.1), q.2, oxblood()); k.depth += 0.3; k.thistle(v2(1200.0 - q.3, 1630.0), v2(1200.0 - q.0, q.1 + 24.0), q.2, oxblood()); k.depth += 0.3 }
+}
+
+pub fn the_gate(move cut: Cut) -> Pad {
+    let k = Pad.new(61)
+    k.paper = paper_of(6)
+    k.cut = move cut
+    k.keep_stone(10.0, 4)
+    let marks = k.marks.len()
+    let touches = k.touches.len()
+    k.before_the_gate()
+    k.marks.truncate(marks)
+    k.touches.truncate(touches)
+    k.luck = dice(6101)
+    k.at = Place {}
+    k.depth = 12.0
+    let l = k.gargoyle(put(246.0, 262.0, 0.88, -0.24))
+    let r = k.gargoyle(put_back(954.0, 262.0, 0.88, 0.24))
+    k.depth = 16.0
+    k.gate_stones()
+    k.depth = 14.0
+    k.keyhole(v2(600.0, 1312.0))
+    k.depth = 18.0
+    k.spout(l, -1.0)
+    k.spout(r, 1.0)
+    k.depth = 15.0
+    let slab_ = k.area("80,1514! 1120,1514! 1136,1548! 64,1548!")
+    k.claim(slab_[0])
+    k.pattern(slab_, Print { kind: BRICKS, ground: bone(), figure: soot(), accent: rust(), size: 17.0, turn: 0.0, full: 1.0 })
+    k.sketch_ring(slab_[0], crayon(soot(), 4.4).hard(1.0))
+    let slab2 = k.area("30,1552! 1170,1552! 1190,1604! 10,1604!")
+    k.claim(slab2[0])
+    k.pattern(slab2, Print { kind: LATTICE, ground: soot(), figure: gilt(), accent: bone(), size: 27.0, turn: 0.4, full: 1.0 })
+    k.sketch_ring(slab2[0], crayon(soot(), 4.4).hard(1.0))
+    k.depth = 22.0
+    k.drips(26)
+    k.depth = 26.0
+    for q in [(-1.0f32, 172.0f32), (1.0, 1028.0)] {
+        let m = -q.0
+        k.hinge(v2(q.1, 996.0), m, 272.0, 78.0)
+        k.hinge(v2(q.1, 1336.0), m, 262.0, 76.0)
+    }
+    k.depth = 48.0
+    for i in 0..12 {
+        let x = 222.0 + f(i) * 69.4
+        for j in 0..15 {
+            let c = v2(x + k.luck.sway(3.0), 330.0 + f(j) * 80.0 + (if i % 2 == 0 { 0.0 } else { 40.0 }) + k.luck.sway(3.0))
+            if abs(c.x - 600.0) > 424.0 - max(560.0 - c.y, 0.0) * 0.62 || c.y > 1490.0 || k.cut.solid(c.x, c.y) > 0.1 { continue }
+            let r = k.luck.span(10.0, 12.6)
+            let nail = curve([Knot { p: c.add(v2(0.0, -r)), hard: true }, Knot { p: c.add(v2(r, 0.0)), hard: true }, Knot { p: c.add(v2(0.0, r)), hard: true }, Knot { p: c.add(v2(-r, 0.0)), hard: true }], true)
+            k.claim(nail)
+            k.scrub([nail.clone()], crayon(soot(), 4.4).hard(1.0), Rub { turn: 0.8, gap: 0.42, rag: 0.1 })
+            k.trace_ring(nail, crayon(soot(), 2.8).hard(1.0))
+            k.tick(c.add(v2(-r * 0.52, -r * 0.08)), c.add(v2(-r * 0.02, -r * 0.54)), chalk(bone(), 2.6).hard(1.0))
+        }
+    }
+    k.depth = 50.0
+    for i in 0..13 {
+        let x = 184.0 + f(i) * 69.4
+        let top = 580.0 - 480.0 * sqrt(max(1.0 - power(abs(x - 600.0) / 432.0, 1.7), 0.0)) + 16.0
+        for j in 0..2 { let p: Vec<V2> = []; for q in 0..19 { let t = f(q) / 18.0; p.push(v2(x + f(j) * 7.0 + 3.4 * noise2(t * 7.0, f(i) * 3.0 + f(j), 77), mix(top, 1510.0, t))) }; k.trace(smooth(p), crayon(umber(), if j == 0 { 4.2 } else { 2.6 }).hard(0.92)) }
+        for _ in 0..7 { let y = k.luck.span(top + 20.0, 1440.0); let e = k.luck.span(14.0, 60.0); k.trace(smooth([v2(x + e, y), v2(x + e + k.luck.sway(3.0), y + 40.0), v2(x + e + k.luck.sway(3.0), y + k.luck.span(70.0, 150.0))]), crayon(rust(), 2.4).hard(0.85).flick(24.0)) }
+    }
+    k.depth = 60.0
+    k.strew(Strew { least: 4.0, most: 13.0, count: 60 }, [A_STAR, BIG_STAR, SOME_DOTS], [soot(), rust(), verdigris()])
+    k.paste()
+    k.before_the_gate()
+    k.depth = 0.0
+    k
+}

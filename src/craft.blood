@@ -1,0 +1,238 @@
+namespace doodle
+
+pub fn violet() -> V3 { paint(86.0, 46.0, 142.0) }
+pub fn grape() -> V3 { paint(50.0, 28.0, 86.0) }
+pub fn mist() -> V3 { paint(178.0, 160.0, 220.0) }
+pub fn pale_gold() -> V3 { paint(236.0, 206.0, 128.0) }
+pub fn rust() -> V3 { paint(176.0, 74.0, 30.0) }
+pub fn verdigris() -> V3 { paint(46.0, 124.0, 116.0) }
+pub fn gilt() -> V3 { paint(222.0, 164.0, 58.0) }
+pub fn coral() -> V3 { paint(214.0, 74.0, 60.0) }
+
+@derive(Copy)
+pub struct Flow { pub o: V2, pub u: V2 }
+pub fn Pad.flows(k: Pad, q: [(f32, f32, f32, f32)]) -> Vec<Flow> {
+    let out: Vec<Flow> = []
+    for one in q { out.push(Flow { o: k.at.of(v2(one.0, one.1)), u: k.at.x.mul(one.2).go(k.at.y, one.3).norm() }) }
+    out
+}
+pub fn flow_at(fl: [Flow], q: V2) -> V2 {
+    let s = V2 {}
+    for one in fl {
+        let d = q.sub(one.o)
+        let far = d.dot(d) + 300.0
+        s = s.go(one.u, 1.0 / (far * sqrt(far)))
+    }
+    s.norm()
+}
+fn Pad.lock_of_fur(mut k: Pad, fl: [Flow], o: V2, long: f32, turn: f32, s: Stick) {
+    let q = o
+    let p: Vec<V2> = [q]
+    for i in 0..5 {
+        q = q.go(flow_at(fl, q).turn(turn * (0.4 + 0.3 * f(i))), long / 5.0)
+        p.push(q)
+    }
+    k.trace(smooth(p), s.flick(long * 0.75))
+}
+pub fn Pad.ragged(mut k: Pad, edge: [V2], fl: [Flow], out_: f32, gap: f32, least: f32, most: f32, s: Stick) {
+    let home = k.at
+    k.at = Place {}
+    let long = length_of(edge)
+    let far = k.luck.span(0.0, gap)
+    while far < long {
+        let t = far / long
+        let q = at_share(edge, t)
+        k.lock_of_fur(fl, q.go(flow_at(fl, q), -k.luck.span(4.0, 16.0)), k.luck.span(least, most), out_ * k.luck.span(0.4, 1.2), s.wider(s.wide * k.luck.span(0.75, 1.2)))
+        far += gap * k.luck.span(0.6, 1.4)
+    }
+    k.at = home
+}
+
+pub fn Pad.pine(mut k: Pad, foot: V2, high: f32, under: V3, dark: V3, light: V3) {
+    let home = k.at
+    k.at = Place {}
+    let rows = umax((high / 26.0).to_u64(), 5)
+    let lean = k.luck.sway(0.035) * high
+    let left: Vec<Knot> = []
+    let right: Vec<Knot> = []
+    let tops: Vec<(V2, V2, V2)> = []
+    for i in 0..rows {
+        let t = (f(i) + 1.0) / f(rows)
+        let y = foot.y - high * (1.0 - 0.93 * t)
+        let mid = foot.x + lean * (1.0 - t)
+        let w = high * 0.205 * power(t, 0.86)
+        let a = v2(mid - w * k.luck.span(0.86, 1.14), y + high * 0.035 * k.luck.span(0.4, 1.4))
+        let b = v2(mid + w * k.luck.span(0.86, 1.14), y + high * 0.035 * k.luck.span(0.4, 1.4))
+        left.push(Knot { p: a, hard: true })
+        left.push(Knot { p: v2(mid - w * 0.52, y - high * 0.012), hard: true })
+        right.push(Knot { p: b, hard: true })
+        right.push(Knot { p: v2(mid + w * 0.52, y - high * 0.012), hard: true })
+        tops.push((v2(mid, y - high * 0.07), a, b))
+    }
+    let all: Vec<Knot> = [Knot { p: v2(foot.x + lean, foot.y - high), hard: true }]
+    for q in left { all.push(q) }
+    for i in 0..right.len() { all.push(right[right.len() - 1 - i]) }
+    let edge = curve(all, true)
+    k.tick(v2(foot.x, foot.y - high * 0.08), v2(foot.x + 1.0, foot.y + 3.0), crayon(dark, fit(high * 0.035, 3.4, 9.0)).hard(1.0))
+    k.claim(edge)
+    k.scrub([edge.clone()], crayon(under, fit(high * 0.026, 3.4, 7.0)).hard(0.95), Rub { turn: 1.0, gap: 0.8, rag: 0.6 })
+    k.scrub([edge.clone()], crayon(dark, fit(high * 0.024, 3.2, 6.4)).hard(1.0), Rub { turn: 1.75, gap: 0.60, rag: 1.2 })
+    for q in tops {
+        for side in 0..2 {
+            let tip = if side == 0 { q.1 } else { q.2 }
+            for j in 0..3 {
+                let u = 0.30 + 0.30 * f(j) + k.luck.sway(0.08)
+                let o = q.0.lerp(tip, u)
+                k.trace(smooth([o, o.lerp(tip, 0.5).add(v2(0.0, high * 0.012)), o.lerp(tip, 1.05).add(v2(0.0, high * 0.030 * (1.2 - u)))]), crayon(dark, fit(high * 0.016, 2.6, 4.4)).hard(1.0).flick(12.0))
+            }
+            if side == 0 || k.luck.often(0.35) {
+                let o = q.0.lerp(tip, 0.34)
+                k.trace(smooth([o, o.lerp(tip, 0.5).add(v2(0.0, -high * 0.004)), tip.lerp(o, 0.12).add(v2(0.0, -2.0))]), chalk(light, fit(high * 0.010, 1.8, 3.2)).hard(0.98).flick(10.0))
+            }
+        }
+    }
+    k.at = home
+}
+
+pub const LAMP: u32 = 0
+pub const PICK: u32 = 1
+pub const PULL: u32 = 2
+pub const CLIMB: u32 = 3
+pub const LOAD: u32 = 4
+pub const LOAD_KEY: u32 = 6
+pub fn Pad.folk(mut k: Pad, at: Place, pose: u32, coat: V3, ink: V3, light: V3) {
+    let home = k.at
+    k.at = home.then(at)
+    let own = k.at
+    let s = own.x.len()
+    let limb_ = crayon(ink, fit(5.2 * s, 2.3, 6.0)).hard(1.0)
+    let bend_ = if pose == PULL { -10.0f32 } else if pose == LOAD { 12.0 } else if pose == PICK { 5.0 } else { 2.0 }
+    let hip = v2(0.0, -46.0)
+    let neck = v2(bend_, -80.0)
+    let near = if pose == LAMP { v2(32.0, -66.0) } else if pose == PICK { v2(24.0, -86.0) } else if pose == PULL { v2(30.0, -62.0) } else if pose == CLIMB { v2(17.0, -100.0) } else if pose == LOAD { v2(6.0, -96.0) } else if pose == LOAD_KEY { v2(24.0, -112.0) } else { v2(18.0, -48.0) }
+    let far = if pose == LAMP { v2(-14.0, -44.0) } else if pose == PICK { v2(14.0, -76.0) } else if pose == PULL { v2(20.0, -58.0) } else if pose == CLIMB { v2(16.0, -72.0) } else if pose == LOAD { v2(-8.0, -88.0) } else if pose == LOAD_KEY { v2(-20.0, -110.0) } else { v2(-14.0, -50.0) }
+    k.trace(smooth([own.of(neck), own.of(neck.lerp(far, 0.5).add(v2(-3.0, 6.0))), own.of(far)]), limb_)
+    if pose == CLIMB {
+        k.trace(smooth([own.of(hip), own.of(v2(17.0, -36.0)), own.of(v2(13.0, -20.0)), own.of(v2(19.0, -19.0))]), limb_)
+        k.trace(smooth([own.of(hip), own.of(v2(5.0, -24.0)), own.of(v2(9.0, 0.0)), own.of(v2(16.0, 0.5))]), limb_)
+    } else {
+        let wide: f32 = if pose == PULL { 17.0 } else if pose == LAMP { 8.0 } else { 13.0 }
+        for m in [-1.0f32, 1.0] { k.trace(smooth([own.of(hip), own.of(v2(m * wide * 0.62 + 3.0, -23.0)), own.of(v2(m * wide, 0.0)), own.of(v2(m * wide + 7.0, 0.5))]), limb_) }
+    }
+    if pose == PICK {
+        k.tick(v2(4.0, -66.0), v2(44.0, -112.0), crayon(ink, fit(3.6 * s, 2.0, 4.4)).hard(1.0))
+        k.trace(smooth([own.of(v2(24.0, -126.0)), own.of(v2(42.0, -119.0)), own.of(v2(56.0, -100.0)), own.of(v2(58.0, -86.0))]), crayon(ink, fit(5.6 * s, 2.6, 6.4)).hard(1.0))
+    }
+    if pose == LOAD {
+        k.at = Place {}
+        for q in [(-0.5f32, 30.0f32), (-1.1, 38.0), (-1.8, 30.0), (-2.4, 24.0)] { k.shard(own.of(v2(-3.0, -100.0)), q.0, q.1 * s, 7.0 * s, violet(), grape(), mist()) }
+        k.at = own
+    }
+    let hem: f32 = -30.0
+    let cloth_ = k.area("${bend_},-84! ${bend_ + 9.0},-74 ${bend_ * 0.5 + 12.0},-56 17,${hem}! 5,${hem + 5.0} -13,${hem + 1.0}! -9,-54 ${bend_ - 8.0},-74")
+    k.claim(cloth_[0])
+    k.at = Place {}
+    k.scrub(cloth_, crayon(coat, fit(5.0 * s, 2.4, 6.0)).hard(1.0), Rub { turn: 1.3, gap: 0.50, rag: 0.3 })
+    k.trace_ring(cloth_[0], crayon(ink, fit(2.6 * s, 1.7, 3.0)).hard(1.0))
+    let head_at = own.of(v2(bend_ + 3.0, -95.0))
+    k.claim(blob(head_at, 11.0 * s, 11.6 * s, 0.1, 0.02, 3))
+    let round = crayon(ink, fit(4.8 * s, 2.6, 5.6)).hard(1.0)
+    k.dot(head_at, crayon(ink, fit(9.0 * s, 4.0, 10.0)).hard(1.0))
+    for q in [0.30f32, 0.62, 0.92] { k.trace_ring(blob(head_at, 9.4 * s * q, 10.4 * s * q, 0.1, 0.03, k.luck.seed()), round) }
+    k.at = own
+    k.trace(smooth([own.of(neck), own.of(neck.lerp(near, 0.5).add(v2(2.0, 7.0))), own.of(near)]), limb_)
+    if pose == LAMP { k.little_lamp(own.of(near.add(v2(2.0, 5.0))), 13.0 * s, light, ink) }
+    k.at = home
+}
+pub fn Pad.tufts(mut k: Pad, shapes: [Vec<V2>], fl: [Flow], gap: f32, long: f32, chance: f32, s: Stick) {
+    let home = k.at
+    k.at = Place {}
+    let (lo, hi) = box_of(shapes)
+    let row: u64 = 0
+    let y = lo.y + gap * 0.4
+    let mood = k.luck.seed()
+    while y < hi.y {
+        let x = lo.x + (if row % 2 == 0 { 0.2 } else { 0.7 }) * gap
+        while x < hi.x {
+            let q = v2(x + k.luck.sway(gap * 0.22), y + k.luck.sway(gap * 0.22))
+            x += gap
+            if !inside(shapes, q) || unit(hash2(q.x.to_u32() + mood, q.y.to_u32())) + 0.5 * noise2(q.x * 0.008, q.y * 0.008, mood) > chance { continue }
+            let u = flow_at(fl, q)
+            let v = u.side()
+            let far = long * k.luck.span(0.75, 1.3)
+            let tip = q.go(u, far).go(v, k.luck.sway(far * 0.16))
+            for j in 0..3 {
+                let e = (f(j) - 1.0) * far * 0.24
+                let o = q.go(v, e).go(u, abs(e) * 0.5)
+                k.trace(smooth([o, o.lerp(tip, 0.5).go(v, e * 0.35), tip.go(v, e * 0.10)]), s.wider(s.wide * (if j == 1 { 1.0 } else { 0.82 })).flick(far * 0.6))
+            }
+        }
+        y += gap * 0.78
+        row += 1
+    }
+    k.at = home
+}
+pub fn Pad.trails(mut k: Pad, c: V2, r0: f32, r1: f32, gap: f32, hues: [V3], wide: f32) {
+    let home = k.at
+    k.at = Place {}
+    let r = r0
+    while r < r1 {
+        let a = k.luck.span(0.0, TAU)
+        let end = a + TAU
+        while a < end {
+            let turn = k.luck.span(46.0, 250.0) / r
+            let hue = hues[k.luck.pick(hues.len())]
+            let n = umax((turn * r / 7.0).to_u64(), 4)
+            let p: Vec<V2> = []
+            for i in 0..n + 1 { p.push(loose(c.add(aim(a + turn * f(i) / f(n), r + k.luck.sway(0.4))))) }
+            k.trace(p, chalk(hue, wide * k.luck.span(0.7, 1.35)).hard(1.0).flick(turn * r * 0.7))
+            k.dot(p[0], chalk(hue, wide * k.luck.span(1.7, 2.9)).hard(1.0))
+            a += turn + k.luck.span(24.0, 120.0) / r
+        }
+        r += gap * k.luck.span(0.8, 1.25)
+    }
+    k.at = home
+}
+pub fn Pad.little_lamp(mut k: Pad, c: V2, r: f32, light: V3, ink: V3) {
+    let home = k.at
+    k.at = Place {}
+    let one = blob(c.add(v2(0.0, r * 0.7)), r * 0.62, r * 0.8, 0.0, 0.05, k.luck.seed())
+    k.claim(one)
+    k.scrub([one.clone()], crayon(light, fit(r * 0.5, 2.4, 5.0)).hard(1.0), Rub { turn: 1.2, gap: 0.45, rag: 0.1 })
+    k.trace_ring(one, pen(ink, fit(r * 0.18, 1.6, 2.6)))
+    k.tick(c.add(v2(-r * 0.5, -r * 0.05)), c.add(v2(r * 0.5, -r * 0.05)), crayon(ink, fit(r * 0.28, 2.0, 4.0)).hard(1.0))
+    for i in 0..9 {
+        let a = f(i) / 9.0 * TAU + 0.3
+        k.tick(c.add(v2(0.0, r * 0.7)).add(aim(a, r * 1.35)), c.add(v2(0.0, r * 0.7)).add(aim(a, r * (if i % 2 == 0 { 2.1 } else { 1.75 }))), pen(light, fit(r * 0.2, 1.6, 2.6)))
+    }
+    k.at = home
+}
+pub fn Pad.ladder(mut k: Pad, a: V2, b: V2, wide: f32, s: Stick) {
+    let home = k.at
+    k.at = Place {}
+    let u = b.sub(a)
+    let v = u.norm().side().mul(wide * 0.5)
+    let bow = u.norm().side().mul(k.luck.sway(8.0))
+    let mid = a.lerp(b, 0.5).add(bow)
+    let l = smooth([a.add(v), mid.add(v), b.add(v)])
+    let r = smooth([a.sub(v), mid.sub(v), b.sub(v)])
+    let n = umax((u.len() / (wide * 0.72)).to_u64(), 3)
+    for i in 0..n {
+        let t = (f(i) + 0.5) / f(n) + k.luck.sway(0.10) / f(n)
+        k.tick(at_share(l, t).go(v.norm(), 1.6), at_share(r, t + k.luck.sway(0.05) / f(n)).go(v.norm(), -1.6), s.wider(s.wide * 0.86))
+    }
+    k.trace(l, s)
+    k.trace(r, s)
+    k.at = home
+}
+pub fn Pad.shard(mut k: Pad, foot: V2, a: f32, long: f32, wide: f32, hue: V3, dark: V3, light: V3) {
+    let u = aim(a, 1.0)
+    let v = u.side()
+    let one = curve([Knot { p: foot.go(v, -wide), hard: true }, Knot { p: foot.go(v, -wide).go(u, long * 0.72), hard: true }, Knot { p: foot.go(u, long), hard: true }, Knot { p: foot.go(v, wide).go(u, long * 0.64), hard: true }, Knot { p: foot.go(v, wide), hard: true }], true)
+    k.claim(one)
+    k.scrub([one.clone()], crayon(hue, fit(wide * 0.5, 2.6, 5.4)).hard(1.0), Rub { turn: a + 0.2, gap: 0.5, rag: 0.2 })
+    k.scrub([[foot.go(v, wide * 0.15), foot.go(v, wide * 0.2).go(u, long * 0.68), foot.go(u, long), foot.go(v, wide).go(u, long * 0.64), foot.go(v, wide)]], crayon(dark, fit(wide * 0.4, 2.4, 4.6)).hard(0.95), Rub { turn: a, gap: 0.66, rag: 0.1 })
+    k.trace([foot.go(v, wide * 0.15), foot.go(v, wide * 0.18).go(u, long * 0.4), foot.go(v, wide * 0.2).go(u, long * 0.68)], chalk(light, fit(wide * 0.16, 1.6, 2.6)).hard(1.0))
+    k.trace([foot.go(v, wide * 0.2).go(u, long * 0.68), foot.go(v, wide * 0.1).go(u, long * 0.84), foot.go(u, long)], chalk(light, fit(wide * 0.16, 1.6, 2.6)).hard(1.0))
+    k.trace_ring(one, crayon(soot(), fit(wide * 0.2, 2.0, 3.2)).hard(1.0))
+}

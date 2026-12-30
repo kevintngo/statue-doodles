@@ -1,0 +1,23 @@
+namespace doodle
+
+pub const WIDE: f32 = 1200.0
+pub const HIGH: f32 = 1600.0
+
+@inline
+pub fn tooth(x: f32, y: f32) -> f32 {
+    noise2(x * 0.62, y * 0.58, 301) * 0.62 + noise2(x * 0.27, y * 0.29, 302) * 0.46 + noise2(x * 1.25, y * 1.2, 303) * 0.34
+}
+@inline
+pub fn fiber(x: f32, y: f32) -> f32 {
+    noise2(x * 1.55, y * 1.5, 311) * 0.62 + noise2(x * 0.8 + y * 0.3, y * 0.75, 312) * 0.5
+}
+
+pub fn cream() -> V3 { v3(0.896, 0.800, 0.603) }
+pub fn bare(x: f32, y: f32, high: f32, fine: f32, paper: V3) -> V3 {
+    let age = cloud2(x * 0.0042, y * 0.0042, 321, 3)
+    let damp = cloud2(x * 0.021, y * 0.021, 325, 2)
+    let dark = step(0.46, 0.10, light_of(paper))
+    let k = 1.0 + age * (0.045 + 0.16 * dark) + damp * (0.030 + 0.08 * dark) + high * (0.012 + 0.07 * dark) + fine * (0.022 + 0.20 * dark)
+    let warm = age * 0.05 + damp * 0.02
+    v3(paper.x * k, paper.y * k * (1.0 + warm * 0.35), paper.z * k * (1.0 + warm))
+}

@@ -1,0 +1,121 @@
+namespace doodle
+
+fn Pad.on_the_giant(mut k: Pad) {
+    k.luck = dice(5051)
+    k.at = Place {}
+    k.depth = 5.0
+    let arms: Vec<Arm_> = [
+        Arm_ { path: smooth(k.path("772,826 726,842 676,832 630,856 588,852 556,878 552,912 578,926 600,906 586,890")), r: 24.0, side: 1.0 }
+        Arm_ { path: smooth(k.path("780,840 756,896 772,960 744,1020 756,1088 724,1142 692,1132 694,1098 720,1096")), r: 26.0, side: -1.0 }
+        Arm_ { path: smooth(k.path("804,844 828,908 812,982 850,1054 838,1128 874,1194 918,1192 928,1152 900,1138 888,1160")), r: 26.0, side: 1.0 }
+        Arm_ { path: smooth(k.path("826,838 878,878 908,940 936,1004 990,1050 1044,1034 1054,988 1020,970 1002,998")), r: 25.0, side: 1.0 }
+        Arm_ { path: smooth(k.path("838,830 902,858 966,854 1024,818 1064,768 1052,722 1012,726 1004,758 1030,766")), r: 23.0, side: -1.0 }
+        Arm_ { path: smooth(k.path("752,816 704,786 650,790 602,754 550,754 522,792 546,820 576,804 564,786")), r: 23.0, side: -1.0 }
+        Arm_ { path: smooth(k.path("754,800 716,750 722,690 682,644 636,656 634,698 668,706 674,684")), r: 21.0, side: 1.0 }
+        Arm_ { path: smooth(k.path("772,784 762,716 794,662 778,602 736,584 708,614 732,642 754,624")), r: 20.0, side: 1.0 }
+    ]
+    k.octopus(put(792.0, 800.0, 1.0, 0.0), arms, 4, crimson(), oxblood(), blush())
+    k.depth = 4.6
+    let air = smooth(k.path("391,1072 374,1022 392,956 372,890 404,820 436,744 424,664"))
+    for i in 0..28 {
+        let t = power(f(i) / 27.0, 0.92)
+        let r = mix(3.0, 12.0, t) * k.luck.span(0.5, 1.35)
+        let o = at_share(air, t).add(v2(k.luck.sway(mix(5.0, 20.0, t)), k.luck.sway(6.0)))
+        let ring_ = blob(o, r, r, 0.0, 0.06, k.luck.seed())
+        k.claim(ring_)
+        k.trace_ring(ring_, pen(if i % 3 == 0 { crimson() } else { ultra() }, 2.2))
+        if r > 5.0 { k.trace([o.add(aim(2.6, r * 0.62)), o.add(aim(3.4, r * 0.62)), o.add(aim(4.2, r * 0.62))], pen(ultra(), 1.7)) }
+    }
+    k.depth = 4.4
+    k.bone_fish(put(318.0, 1190.0, 0.46, -0.42), crimson())
+    k.depth = 4.8
+    let shoots: [(f32, f32, f32, f32, f32, u64, u64); 8] = [(108.0, 1290.0, -2.42, 46.0, 8.0, 0, 4), (128.0, 1376.0, -2.75, 38.0, 6.5, 1, 4), (166.0, 1446.0, -3.05, 42.0, 7.0, 0, 3), (214.0, 1508.0, 2.75, 34.0, 6.0, 1, 3), (52.0, 1190.0, -2.30, 26.0, 5.0, 1, 3), (300.0, 1556.0, 2.3, 26.0, 5.0, 0, 2), (236.0, 1396.0, -1.5, 24.0, 4.8, 0, 3), (186.0, 1330.0, -1.9, 22.0, 4.4, 1, 2)]
+    let reds: [(V3, V3); 2] = [(crimson(), oxblood()), (oxblood(), soot())]
+    for q in shoots {
+        let foot = v2(q.0, q.1)
+        let step: u64 = 0
+        while step < 70 && k.cut.solid(foot.x, foot.y) <= 0.5 {
+            foot = foot.add(aim(q.2, -1.0))
+            step += 1
+        }
+        foot = if step == 0 || step == 70 { v2(q.0, q.1) } else { foot.add(aim(q.2, -5.0)) }
+        let c = reds[q.5]
+        k.coral(foot, q.2, q.3, q.4, c.0, c.1, q.6)
+    }
+    k.depth = 6.0
+    k.anchor(put(872.0, 1560.0, 1.06, 0.62))
+    k.depth = 4.0
+    k.taper(v2(642.0, 1606.0), 25.0, 96.0, oxblood(), soot())
+    k.taper(v2(676.0, 1608.0), 28.0, 60.0, crimson(), oxblood())
+    k.taper(v2(1010.0, 1606.0), 26.0, 84.0, crimson(), oxblood())
+    k.taper(v2(38.0, 1606.0), 28.0, 118.0, crimson(), oxblood())
+    k.taper(v2(76.0, 1608.0), 25.0, 70.0, oxblood(), soot())
+    k.depth = 4.2
+    k.coral(v2(1108.0, 1612.0), -1.70, 66.0, 11.0, crimson(), oxblood(), 5)
+    k.depth = 4.3
+    k.coral(v2(560.0, 1614.0), -1.45, 40.0, 7.0, oxblood(), soot(), 4)
+    k.coral(v2(154.0, 1614.0), -1.62, 42.0, 7.6, oxblood(), soot(), 4)
+}
+
+pub fn the_drowned(move cut: Cut) -> Pad {
+    let k = Pad.new(105)
+    k.cut = move cut
+    k.keep_stone(10.0, 4)
+    let marks = k.marks.len()
+    let touches = k.touches.len()
+    k.on_the_giant()
+    k.marks.truncate(marks)
+    k.touches.truncate(touches)
+    k.luck = dice(7001)
+    k.at = Place {}
+    k.depth = 36.0
+    k.cathedral(Place { x: v2(1.0, 0.0), y: v2(0.0, -1.0), o: v2(500.0, 104.0) })
+    k.at = Place {}
+    k.depth = 12.0
+    let links = evenly(smooth(k.path("1160,146 1150,300 1172,470 1150,640 1168,820 1138,980 1130,1120 1112,1236")), 3.0)
+    let (l, r) = sides(links, { _ => 12.0 })
+    k.claim(strip(l, r))
+    k.depth = 11.9
+    k.chain(links, 24.0, crayon(soot(), 5.0).hard(1.0))
+    k.depth = 20.0
+    k.angler(put(1010.0, 560.0, 0.80, -0.08))
+    k.depth = 26.0
+    k.oarfish(smooth(k.path("112,606 88,640 48,690 34,756 66,820 108,874 112,934 72,984 36,1030 34,1076")), 16.0)
+    k.depth = 28.0
+    let run = smooth(k.path("742,520 640,590 560,640 470,700 392,770 340,850 300,930 200,1010 96,1080"))
+    for i in 0..17 {
+        let t = sat((f(i) + 0.5 + k.luck.sway(0.3)) / 17.0)
+        let way = at_share(run, min(t + 0.02, 1.0)).sub(at_share(run, max(t - 0.02, 0.0))).norm()
+        let o = at_share(run, t).go(way.side(), (if i % 3 == 0 { 0.0 } else if i % 3 == 1 { 34.0 } else { -34.0 }) + k.luck.sway(10.0))
+        let a = std.f32.atan2(way.y, way.x) + k.luck.sway(0.18)
+        k.depth = 28.0 + f(i) * 0.3
+        k.bone_fish(put_back(o.x, o.y, k.luck.span(0.24, 0.36), a - PI), if i % 4 == 0 { old_gold() } else { oxblood() })
+    }
+    k.depth = 30.0
+    k.sea_fan(v2(1160.0, 1420.0), -1.70, 50.0, 7.0, soot(), 6)
+    k.sea_fan(v2(20.0, 1500.0), -1.30, 40.0, 6.0, soot(), 5)
+    k.depth = 22.0
+    k.sea([v2(-10.0, 108.0), v2(300.0, 102.0), v2(620.0, 110.0), v2(920.0, 102.0), v2(1210.0, 108.0)], 4, 15.0, [ultra(), soot(), ultra(), oxblood()])
+    k.depth = 60.0
+    let red_ = crayon(crimson(), 2.7).hard(0.9)
+    let blue_ = crayon(ultra(), 2.5).hard(0.85)
+    let rim = smooth(k.path("-30,1130 30,1064 150,1000 300,900 440,790 600,712 780,690 920,770 1000,900 1036,1080 1016,1250 930,1380 780,1470 620,1560 520,1640"))
+    let mid = v2(520.0, 1170.0)
+    for j in 0..7 {
+        let far = 34.0 + f(j) * 52.0
+        let ring_: Vec<V2> = []
+        for i in 0..rim.len() { let q = rim[i]; ring_.push(q.go(q.sub(mid).norm(), far + 15.0 * noise1(f(i) * 0.045 + f(j) * 7.0, 881) + 5.0 * noise1(f(i) * 0.16 + f(j) * 3.0, 883))) }
+        let from = k.luck.span(0.0, 0.08)
+        while from < 0.94 {
+            let to = min(from + k.luck.span(0.16, 0.40), 1.0)
+            k.twice(piece(ring_, from, to), if j % 2 == 0 { red_ } else { blue_ }, if j % 2 == 0 { blue_ } else { red_ })
+            from = to + k.luck.span(0.015, 0.05)
+        }
+    }
+    k.depth = 64.0
+    k.strew(Strew { least: 5.0, most: 20.0, count: 80 }, [A_STAR, CROSSES, SOME_DOTS, BIG_STAR, A_DROP, A_STAR], [soot(), oxblood(), ultra(), old_gold(), soot()])
+    k.paste()
+    k.on_the_giant()
+    k.depth = 0.0
+    k
+}

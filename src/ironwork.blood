@@ -1,0 +1,225 @@
+namespace doodle
+
+pub fn Pad.iron(mut k: Pad, path: [V2], w0: f32, w1: f32) {
+    let home = k.at
+    k.at = Place {}
+    let (l, r) = sides(path, { t => mix(w0, w1, t) * 0.5 })
+    let n = path.len()
+    let parts = umax(n / 14, 1)
+    for i in 0..parts {
+        let a = i * (n - 1) / parts
+        let b = umin((i + 1) * (n - 1) / parts + 2, n - 1)
+        let one: Vec<V2> = []
+        for j in a..b + 1 { one.push(l[j]) }
+        for j in 0..b + 1 - a { one.push(r[b - j]) }
+        k.claim(one)
+        let way = path[umin(a + 3, n - 1)].sub(path[a]).norm()
+        k.scrub([one.clone()], crayon(soot(), fit(w0 * 0.42, 3.4, 7.0)).hard(1.0), Rub { turn: std.f32.atan2(way.y, way.x) + 0.35, gap: 0.42, rag: 0.4 })
+    }
+    k.sketch(l, crayon(soot(), 3.2).hard(1.0))
+    k.sketch(r, crayon(soot(), 3.2).hard(1.0))
+    let shine: Vec<V2> = []
+    for i in 2..umax(n - 2, 3) { let t = f(i) / f(n - 1); shine.push(path[i].lerp(l[i], 0.42 + 0.16 * sin(t * 30.0))) }
+    k.trace(shine, blade(fit(w0 * 0.15, 1.8, 3.0)).hard(0.95))
+    k.at = home
+}
+
+pub fn Pad.iron_leaf(mut k: Pad, o: V2, way: V2, size: f32) {
+    let home = k.at
+    let u = way.norm()
+    k.at = Place { x: u.mul(size), y: u.side().mul(size), o }
+    let one = k.area("-0.10,-0.10! 0.10,-0.34 0.02,-0.72 -0.20,-0.86! 0.24,-0.88 0.50,-0.60 0.46,-0.26! 0.78,-0.40 1.02,-0.24 1.40,0.0! 1.02,0.24 0.78,0.40 0.46,0.26! 0.50,0.60 0.24,0.88 -0.20,0.86! 0.02,0.72 0.10,0.34 -0.10,0.10!")
+    k.claim(one[0])
+    k.at = Place {}
+    k.scrub(one, crayon(soot(), fit(size * 0.20, 3.2, 6.0)).hard(1.0), Rub { turn: std.f32.atan2(u.y, u.x) + 0.7, gap: 0.42, rag: 0.2 })
+    k.sketch_ring(one[0], crayon(soot(), 2.8).hard(1.0))
+    k.at = Place { x: u.mul(size), y: u.side().mul(size), o }
+    let cut_ = blade(fit(size * 0.09, 1.7, 2.8)).hard(0.95)
+    for one in ["0.08,0.0 0.60,0.02 1.12,0.0", "0.16,-0.12 0.30,-0.40 0.16,-0.68", "0.16,0.12 0.30,0.40 0.16,0.68"] { k.line(one, cut_) }
+    k.at = home
+}
+
+pub fn Pad.iron_curl(mut k: Pad, o: V2, way: V2, r: f32, m: f32, wide: f32, more: u32) {
+    let home = k.at
+    k.at = Place {}
+    let u = way.norm()
+    let v = u.side().mul(m)
+    let c = o.go(v, r)
+    let p: Vec<V2> = []
+    let turns = 1.52 * TAU
+    for i in 0..58 {
+        let t = f(i) / 57.0
+        let a = t * turns
+        p.push(c.go(v, -cos(a) * r * (1.0 - 0.84 * power(t, 0.82))).go(u, sin(a) * r * (1.0 - 0.84 * power(t, 0.82))))
+    }
+    let path = smooth(p)
+    let end = at_share(path, 1.0)
+    let d = k.depth
+    k.depth = d - 0.02
+    let boss = blob(end, wide * 0.92, wide * 0.92, 0.0, 0.06, k.luck.seed())
+    k.claim(boss)
+    k.scrub([boss.clone()], crayon(soot(), fit(wide * 0.5, 3.4, 6.0)).hard(1.0), Rub { turn: 0.4, gap: 0.40, rag: 0.1 })
+    k.trace_ring(blob(end, wide * 0.46, wide * 0.46, 0.0, 0.05, 3), blade(2.4))
+    k.depth = d
+    k.iron(path, wide, wide * 0.50)
+    let q = at_share(path, 0.17)
+    let h = heading_at(path, 0.17)
+    k.depth = d + 0.03
+    k.iron_leaf(q.go(h.side().mul(-m), wide * 0.3), h.side().mul(-m).go(h, 0.9), r * 0.36)
+    if more > 0 {
+        let q2 = at_share(path, 0.31)
+        let h2 = heading_at(path, 0.31)
+        k.depth = d + 0.05
+        k.iron_leaf(q2.go(h2.side().mul(-m), wide * 0.3), h2.side().mul(-m).go(h2, 0.8), r * 0.32)
+    }
+    k.depth = d
+    k.at = home
+}
+
+pub fn Pad.hinge(mut k: Pad, root: V2, m: f32, long: f32, size: f32) {
+    let home = k.at
+    k.at = Place {}
+    let d = k.depth
+    let stem = smooth([root, root.add(v2(m * long * 0.34, -5.0)), root.add(v2(m * long * 0.68, 5.0)), root.add(v2(m * long, 0.0))])
+    let seats: [(f32, f32, f32); 6] = [(0.27, -1.0, 1.04), (0.27, 1.0, 1.04), (0.62, -1.0, 0.86), (0.62, 1.0, 0.86), (0.90, -1.0, 0.56), (0.90, 1.0, 0.56)]
+    for q in seats { k.depth = d + 0.1; k.iron_curl(at_share(stem, q.0), v2(m * 0.55, q.1), size * q.2, q.1 * m, 13.0 * q.2 + 2.0, if q.2 > 0.8 { 1 } else { 0 }) }
+    k.depth = d
+    k.iron(stem, 24.0, 15.0)
+    for t in [0.05f32, 0.27, 0.62] { let c = at_share(stem, t); let nail = blob(c, 7.0, 7.0, 0.0, 0.05, 3); k.scrub([nail.clone()], crayon(verdigris(), 4.0).hard(1.0), Rub { turn: 0.5, gap: 0.40, rag: 0.1 }); k.trace_ring(nail, chalk(bone(), 2.2).hard(1.0)) }
+    k.depth = d - 0.05
+    k.iron_leaf(at_share(stem, 0.97), v2(m, 0.0), size * 0.60)
+    k.depth = d
+    k.at = home
+}
+
+pub fn Pad.gargoyle(mut k: Pad, at: Place) -> V2 {
+    let home = k.at
+    k.at = home.then(at)
+    let own = k.at
+    let d = k.depth
+    let ink = crayon(soot(), 4.4).hard(1.0)
+    let cut_ = blade(2.6).hard(0.96)
+    k.depth = d + 0.4
+    for one in ["-40,-86! -28,-150 4,-214 58,-262! 60,-214 74,-190 104,-176! 88,-140 86,-118 98,-88! 70,-74 52,-54 44,-24! 14,-44 -14,-58"] {
+        let wing_ = k.area(one)
+        k.mass(wing_[0], 0.5)
+        k.sketch_ring(wing_[0], ink)
+        for rib_ in ["-30,-92 10,-160 56,-256", "-24,-84 36,-138 100,-174", "-18,-76 40,-94 94,-90", "-14,-66 14,-54 42,-30"] { k.line(rib_, cut_) }
+        for vein_ in ["22,-190 34,-168 52,-162", "52,-126 58,-112 74,-104", "10,-132 24,-116 44,-112"] { k.line(vein_, cut_.wider(2.0)) }
+    }
+    k.depth = d + 0.3
+    let tail = smooth(k.path("34,2 62,34 58,76 32,104 28,136 48,150"))
+    let (tl, tr) = sides(tail, { t => 9.0 - 5.0 * t })
+    k.mass(closed(tl, tr, 2.0), 0.4)
+    k.sketch(tl, ink)
+    k.sketch(tr, ink)
+    let barb = k.area("42,140! 70,138 92,156! 66,158 52,174! 50,158")
+    k.mass(barb[0], 0.4)
+    k.sketch_ring(barb[0], ink)
+    k.depth = d
+    let body = k.area("48,16! 58,-18 40,-52 6,-76 -34,-92 -70,-98 -96,-90! -112,-112 -138,-126 -166,-124! -172,-108 -196,-94 -228,-88 -240,-76! -214,-72 -190,-66 -176,-58! -190,-46 -210,-34 -222,-20! -196,-22 -170,-30 -150,-44 -126,-50 -104,-46 -90,-24 -84,6 -92,28! -66,30 -52,28 -56,6 -44,-14 -20,-10 -10,14 -22,30! 10,32 34,30")
+    k.mass(body[0], 0.7)
+    k.sketch_ring(body[0], ink)
+    for one in ["-134,-122! -124,-150 -98,-166 -72,-160! -92,-150 -106,-134 -110,-112!", "-154,-124! -152,-150 -134,-172 -108,-178! -124,-162 -134,-144 -134,-124!"] { let horn = k.area(one); k.mass(horn[0], 0.3); k.sketch_ring(horn[0], ink); }
+    k.depth = d - 0.05
+    for one in ["-88,6! -108,34 -104,58 -124,72! -112,74 -112,84! -100,76 -96,86! -86,76 -80,84! -74,70 -82,46 -62,14!", "-20,8! -34,34 -26,54 -44,64! -32,68 -32,80! -20,70 -14,82! -4,70 6,76! 8,62 0,42 26,14!"] { let foot_ = k.area(one); k.mass(foot_[0], 0.9); k.sketch_ring(foot_[0], ink) }
+    k.depth = d - 0.1
+    for one in ["-150,-108! -164,-112 -176,-104! -164,-98"] { let e = k.area(one); k.scrub(e, chalk(bone(), 4.0).hard(1.0), Rub { turn: 0.3, gap: 0.38, rag: 0.0 }); k.dot(v2(-165.0, -105.0), crayon(soot(), 5.0).hard(1.0)) }
+    for one in ["-206,-84! -202,-74 -198,-82!", "-190,-82! -186,-70 -181,-80!", "-196,-34! -192,-44 -188,-36!", "-180,-38! -176,-50 -171,-42!"] { let tooth = k.area(one); k.scrub(tooth, chalk(bone(), 3.4).hard(1.0), Rub { turn: 1.3, gap: 0.36, rag: 0.0 }) }
+    for one in ["-140,-96 -120,-84 -104,-66 -96,-44", "-92,-78 -70,-66 -58,-46 -56,-26", "-60,-82 -40,-68 -30,-50 -30,-34", "-20,-72 2,-56 12,-36 10,-20", "14,-60 32,-40 36,-14 28,8", "-226,-82 -200,-80 -184,-88 -172,-96", "-84,30 -92,46 -88,62", "-16,32 -18,46 -10,58", "-120,-72 -134,-62 -150,-58"] { k.line(one, cut_) }
+    k.depth = d
+    k.at = home
+    own.of(v2(-196.0, -58.0))
+}
+
+pub fn Pad.thistle(mut k: Pad, foot: V2, top: V2, size: f32, bloom: V3) {
+    let home = k.at
+    k.at = Place {}
+    let d = k.depth
+    let ink = crayon(soot(), 3.2).hard(1.0)
+    let leaf_ = verdigris()
+    let bend_ = (top.x - foot.x) * 0.4
+    let stem = smooth([foot, foot.lerp(top, 0.34).add(v2(-bend_ * 0.7, 0.0)), foot.lerp(top, 0.70).add(v2(-bend_ * 0.4, 0.0)), top])
+    k.depth = d + 0.1
+    for i in 0..5 {
+        let t = 0.10 + 0.16 * f(i)
+        let o = at_share(stem, t)
+        let u = heading_at(stem, t)
+        let m: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+        let way = u.turn(m * 1.05)
+        let long = size * mix(2.5, 1.2, t)
+        let rib = smooth([o, o.go(way, long * 0.5).go(u, -long * 0.05), o.go(way, long * 0.86).go(u, long * 0.16), o.go(way, long).go(u, long * 0.30)])
+        let teeth: Vec<Knot> = []
+        for side in 0..2 {
+            for j in 0..6 {
+                let jj = if side == 0 { j } else { 5 - j }
+                let q = (f(jj) + 0.5) / 6.0
+                let sg: f32 = if side == 0 { -1.0 } else { 1.0 }
+                let h = heading_at(rib, q)
+                let w = long * 0.20 * power(sin(PI * power(q * 0.94 + 0.03, 0.7)), 0.7)
+                let a = at_share(rib, q)
+                if side == 0 { teeth.push(Knot { p: a.go(h.side(), sg * w * 0.40), hard: true }); teeth.push(Knot { p: a.go(h.side(), sg * w * 1.25 * k.luck.span(0.72, 1.36)).go(h, w * k.luck.span(0.4, 1.3)), hard: true }) } else { teeth.push(Knot { p: a.go(h.side(), sg * w * 1.25 * k.luck.span(0.72, 1.36)).go(h, w * k.luck.span(0.4, 1.3)), hard: true }); teeth.push(Knot { p: a.go(h.side(), sg * w * 0.40), hard: true }) }
+            }
+            if side == 0 { teeth.push(Knot { p: at_share(rib, 1.0), hard: true }) }
+        }
+        let one = curve(teeth, true)
+        k.claim(one)
+        k.scrub([one.clone()], crayon(leaf_, 5.0).hard(1.0), Rub { turn: std.f32.atan2(way.y, way.x) + 0.6, gap: 0.46, rag: 0.2 })
+        k.sketch_ring(one, ink)
+        k.trace(rib, chalk(bone(), 2.8).hard(1.0).flick(12.0))
+    }
+    k.depth = d
+    k.iron(stem, 10.0, 7.0)
+    for i in 0..9 { let t = 0.06 + 0.10 * f(i); let u = heading_at(stem, t); let m: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }; k.tick(at_share(stem, t).go(u.side(), m * 3.0), at_share(stem, t).go(u.side(), m * 13.0).go(u, 5.0), ink) }
+    let up = heading_at(stem, 0.96)
+    let v = up.side()
+    k.depth = d - 0.05
+    for i in 0..23 {
+        let a = (f(i) - 11.0) / 11.0
+        let far = size * (1.22 - 0.24 * a * a) * k.luck.span(0.88, 1.08)
+        let o = top.go(up, size * 0.44).go(v, a * size * 0.26)
+        k.trace(smooth([o, o.go(up, far * 0.4).go(v, a * far * 0.24), o.go(up, far * 0.72).go(v, a * far * 0.62)]), crayon(if i % 3 == 1 { bloom.lerp(bone(), 0.45) } else { bloom }, k.luck.span(3.6, 5.6)).hard(1.0))
+    }
+    k.depth = d - 0.1
+    let cup = curve([Knot { p: top.go(up, -size * 0.12), hard: false }, Knot { p: top.go(v, size * 0.46).go(up, size * 0.10), hard: false }, Knot { p: top.go(v, size * 0.50).go(up, size * 0.40), hard: false }, Knot { p: top.go(v, size * 0.30).go(up, size * 0.66), hard: true }, Knot { p: top.go(up, size * 0.58), hard: false }, Knot { p: top.go(v, -size * 0.30).go(up, size * 0.66), hard: true }, Knot { p: top.go(v, -size * 0.50).go(up, size * 0.40), hard: false }, Knot { p: top.go(v, -size * 0.46).go(up, size * 0.10), hard: false }], true)
+    k.claim(cup)
+    k.pattern([cup.clone()], Print { kind: LATTICE, ground: leaf_, figure: soot(), accent: bone(), size: size * 0.22, turn: 0.78 + std.f32.atan2(up.y, up.x), full: 1.0 })
+    k.sketch_ring(cup, ink)
+    for i in 0..7 { let a = -0.2 + f(i) / 6.0 * (PI + 0.4); let u = v.mul(cos(a)).go(up, -sin(a) * 0.8); k.tick(top.go(up, size * 0.26).go(u, size * 0.46), top.go(up, size * 0.26).go(u, size * 0.68), ink) }
+    k.depth = d
+    k.at = home
+}
+
+pub fn Pad.great_key(mut k: Pad, at: Place, hue: V3) {
+    let home = k.at
+    k.at = home.then(at)
+    let own = k.at
+    let s = own.x.len()
+    let d = k.depth
+    let ink = crayon(soot(), fit(3.4 * s, 2.6, 4.4)).hard(1.0)
+    let fill = chalk(hue, fit(5.0 * s, 3.4, 6.4)).hard(1.0)
+    let bow = own.of(v2(142.0, 0.0))
+    k.at = Place {}
+    let outer = foil(bow, 44.0 * s, 4, 0.0)
+    let inner = foil(bow, 25.0 * s, 4, 0.0)
+    k.claim(outer)
+    k.scrub([outer.clone(), inner.clone()], fill, Rub { turn: 0.6, gap: 0.40, rag: 0.2 })
+    k.scrub([inner.clone()], crayon(soot(), fit(5.0 * s, 3.4, 6.0)).hard(1.0), Rub { turn: 0.9, gap: 0.42, rag: 0.1 })
+    k.sketch_ring(outer, ink)
+    k.sketch_ring(inner, ink)
+    k.trace_ring(circle(bow, 9.0 * s), chalk(vermilion(), 4.0).hard(1.0))
+    k.at = own
+    let shaft = k.area("104,-8! 60,-7 0,-6 -96,-6! -104,0 -96,6! 0,6 60,7 104,8!")
+    k.claim(shaft[0])
+    k.scrub(shaft, fill, Rub { turn: 0.4, gap: 0.40, rag: 0.1 })
+    k.sketch_ring(shaft[0], ink)
+    for x in [96.0f32, 78.0, 40.0] { let knop = k.area("${x - 7.0},-13! ${x},-16 ${x + 7.0},-13! ${x + 9.0},0 ${x + 7.0},13! ${x},16 ${x - 7.0},13! ${x - 9.0},0"); k.claim(knop[0]); k.scrub(knop, fill, Rub { turn: 1.2, gap: 0.40, rag: 0.1 }); k.sketch_ring(knop[0], ink) }
+    let bit = k.area("-92,4! -92,56! -78,56! -78,42! -68,42! -68,58! -52,58! -52,42! -42,42! -42,56! -28,56! -28,4!")
+    k.claim(bit[0])
+    k.scrub(bit, fill, Rub { turn: 1.1, gap: 0.40, rag: 0.1 })
+    k.sketch_ring(bit[0], ink)
+    k.line("-60,14! -60,34!", ink)
+    k.line("-70,24! -50,24!", ink)
+    k.depth = d
+    k.at = home
+}

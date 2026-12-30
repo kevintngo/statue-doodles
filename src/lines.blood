@@ -1,0 +1,103 @@
+namespace doodle
+
+pub fn smooth(p: [V2]) -> Vec<V2> {
+    let out: Vec<V2> = []
+    bend(p, false, mut out)
+    out.push(p[p.len() - 1])
+    out
+}
+pub fn sides(mid: [V2], thick: f32 -> f32) -> (Vec<V2>, Vec<V2>) {
+    let n = mid.len()
+    let left: Vec<V2> = []
+    let right: Vec<V2> = []
+    for i in 0..n {
+        let a = mid[if i >= 2 { i - 2 } else { 0 }]
+        let b = mid[umin(i + 2, n - 1)]
+        let across = b.sub(a).norm().side()
+        let w = thick(f(i) / f(umax(n - 1, 1)))
+        left.push(mid[i].go(across, w))
+        right.push(mid[i].go(across, -w))
+    }
+    (left, right)
+}
+pub fn closed(left: [V2], right: [V2], cap: f32) -> Vec<V2> {
+    let out: Vec<V2> = []
+    let n = left.len()
+    for q in left { out.push(q) }
+    let mid = left[n - 1].lerp(right[n - 1], 0.5)
+    let before = left[n - 2].lerp(right[n - 2], 0.5)
+    if cap > 0.0 { out.push(mid.go(mid.sub(before).norm(), cap)) }
+    for i in 0..n { out.push(right[n - 1 - i]) }
+    out
+}
+pub fn at_share(path: [V2], t: f32) -> V2 {
+    let n = path.len()
+    let x = sat(t) * f(n - 1)
+    let i = umin(x.to_u64(), n - 2)
+    path[i].lerp(path[i + 1], x - f(i))
+}
+pub fn length_of(path: [V2]) -> f32 {
+    let far: f32 = 0.0
+    for i in 1..path.len() { far += path[i].sub(path[i - 1]).len() }
+    far
+}
+pub fn Pad.sketch(mut k: Pad, path: [V2], st: Stick) {
+    let n = path.len()
+    if n < 3 { return }
+    let at: u64 = 0
+    while at + 2 < n {
+        let count = (k.luck.span(34.0, 120.0) / 2.4).to_u64()
+        let to = if at + count + 8 > n { n } else { at + count }
+        let off = v2(k.luck.miss(1.1), k.luck.miss(1.1))
+        let part: Vec<V2> = []
+        for i in at..to { part.push(path[i].add(off)) }
+        k.trace(part, Stick { press: st.press * k.luck.span(0.8, 1.12), wide: st.wide * k.luck.span(0.72, 1.22), land: 5.0, lift: 18.0, ..st })
+        if k.luck.often(0.3) {
+            let again = v2(k.luck.miss(2.6), k.luck.miss(2.6))
+            for q in mut part { q = q.add(again) }
+            k.trace(piece(part, k.luck.span(0.0, 0.4), k.luck.span(0.6, 1.0)), Stick { press: st.press * 0.82, wide: st.wide * 0.6, ..st })
+        }
+        if to == n { break }
+        at = to - umin((k.luck.span(4.0, 14.0) / 2.4).to_u64() + 1, count - 2)
+    }
+}
+pub fn Pad.sketch_ring(mut k: Pad, path: [V2], st: Stick) {
+    let n = path.len()
+    if n < 6 { return }
+    let start = k.luck.pick(n)
+    let round: Vec<V2> = []
+    for i in 0..n + 3 { round.push(path[(start + i) % n]) }
+    k.sketch(round, st)
+}
+
+pub fn edged(p: [V2]) -> Vec<V2> {
+    let out: Vec<V2> = []
+    for i in 0..p.len() - 1 {
+        let n = umax((p[i + 1].sub(p[i]).len() / 5.0).to_u64(), 2)
+        for j in 0..n { out.push(p[i].lerp(p[i + 1], f(j) / f(n))) }
+    }
+    out.push(p[p.len() - 1])
+    out
+}
+
+pub fn grown(shape: [V2], by: f32) -> Vec<V2> {
+    let n = shape.len()
+    let area: f32 = 0.0
+    for i in 0..n {
+        let a = shape[i]
+        let b = shape[(i + 1) % n]
+        area += a.x * b.y - b.x * a.y
+    }
+    let sign: f32 = if area > 0.0 { -1.0 } else { 1.0 }
+    let out: Vec<V2> = []
+    for i in 0..n {
+        let a = shape[(i + n - umin(2, n - 1)) % n]
+        let b = shape[(i + 2) % n]
+        out.push(shape[i].go(b.sub(a).norm().side(), by * sign))
+    }
+    out
+}
+fn tipped(o: V2, a: f32, far: f32, lean: f32, flat: f32) -> V2 {
+    let q = aim(a - lean, far)
+    o.add(v2(q.x, q.y * flat).turn(lean))
+}

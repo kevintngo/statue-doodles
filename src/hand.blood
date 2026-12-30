@@ -1,0 +1,165 @@
+namespace doodle
+
+@derive(Copy)
+pub struct Knot { pub p: V2, pub hard: bool }
+
+pub fn knots(s: str) -> Vec<Knot> {
+    let out: Vec<Knot> = []
+    let b: [u8] = s
+    let x: f32 = 0.0
+    let num: f32 = 0.0
+    let part: f32 = 0.0
+    let neg = false
+    let any = false
+    for i in 0..b.len() + 1 {
+        let c: u8 = if i < b.len() { b[i] } else { ' ' }
+        if c >= '0' && c <= '9' {
+            let d = (c - '0').to_f32()
+            if part > 0.0 {
+                num += d * part
+                part = part * 0.1
+            } else { num = num * 10.0 + d }
+            any = true
+        } else if c == '-' { neg = true } else if c == '.' { part = 0.1 } else if any {
+            let v = if neg { -num } else { num }
+            if c == ',' { x = v } else { out.push(Knot { p: v2(x, v), hard: c == '!' }) }
+            num = 0.0
+            part = 0.0
+            neg = false
+            any = false
+        }
+    }
+    out
+}
+
+fn bend(p: [V2], closed: bool, mut out: Vec<V2>) {
+    let n = p.len()
+    if n < 2 { return }
+    let runs = if closed { n } else { n - 1 }
+    for i in 0..runs {
+        let b = p[i]
+        let c = p[(i + 1) % n]
+        let a = if i > 0 { p[i - 1] } else if closed { p[n - 1] } else { b.add(b.sub(c)) }
+        let d = if i + 2 < n { p[i + 2] } else if closed { p[(i + 2) % n] } else { c.add(c.sub(b)) }
+        let ab = sqrt(max(b.sub(a).len(), 0.01))
+        let bc = sqrt(max(c.sub(b).len(), 0.01))
+        let cd = sqrt(max(d.sub(c).len(), 0.01))
+        let way = c.sub(b)
+        let mb = way.add(b.sub(a).mul(1.0 / ab).sub(c.sub(a).mul(1.0 / (ab + bc))).mul(bc))
+        let mc = way.add(d.sub(c).mul(1.0 / cd).sub(d.sub(b).mul(1.0 / (bc + cd))).mul(bc))
+        let steps = umax((way.len() / 2.4).to_u64(), 2)
+        for q in 0..steps {
+            let t = f(q) / f(steps)
+            let t2 = t * t
+            let t3 = t2 * t
+            out.push(b.mul(2.0 * t3 - 3.0 * t2 + 1.0).go(mb, t3 - 2.0 * t2 + t).go(c, 3.0 * t2 - 2.0 * t3).go(mc, t3 - t2))
+        }
+    }
+}
+
+pub fn curve(ks: [Knot], closed: bool) -> Vec<V2> {
+    let out: Vec<V2> = []
+    let n = ks.len()
+    if n == 0 { return out }
+    let first: u64 = 0
+    let corners: u64 = 0
+    for i in 0..n {
+        if ks[i].hard {
+            if corners == 0 { first = i }
+            corners += 1
+        }
+    }
+    if closed && corners == 0 {
+        let p: Vec<V2> = []
+        for q in ks { p.push(q.p) }
+        bend(p, true, mut out)
+        out.push(ks[0].p)
+        return out
+    }
+    let start = if closed { first } else { 0 }
+    let count = if closed { n + 1 } else { n }
+    let run: Vec<V2> = []
+    for i in 0..count {
+        let q = ks[(start + i) % n]
+        run.push(q.p)
+        if (q.hard && i > 0) || i + 1 == count {
+            bend(run, false, mut out)
+            run.clear()
+            run.push(q.p)
+        }
+    }
+    out.push(ks[(start + count - 1) % n].p)
+    out
+}
+
+pub fn shaky(path: [V2], amount: f32, seed: u32) -> Vec<V2> {
+    let out: Vec<V2> = []
+    let far: f32 = 0.0
+    for i in 0..path.len() {
+        if i > 0 { far += path[i].sub(path[i - 1]).len() }
+        let dx = noise1(far * 0.012, seed) * 2.1 + noise1(far * 0.047, seed + 1) * 1.25 + noise1(far * 0.15, seed + 2) * 0.52
+        let dy = noise1(far * 0.012, seed + 3) * 2.1 + noise1(far * 0.047, seed + 4) * 1.25 + noise1(far * 0.15, seed + 5) * 0.52
+        out.push(v2(path[i].x + dx * amount, path[i].y + dy * amount))
+    }
+    out
+}
+
+pub fn piece(path: [V2], from: f32, to: f32) -> Vec<V2> {
+    let out: Vec<V2> = []
+    let n = path.len()
+    if n < 2 { return out }
+    let a = (sat(from) * f(n - 1)).to_u64()
+    let b = umin((sat(to) * f(n - 1)).to_u64() + 1, n)
+    for i in a..b { out.push(path[i]) }
+    out
+}
+
+pub fn Pad.path(k: Pad, s: str) -> Vec<V2> {
+    let ks = knots(s)
+    for q in mut ks { q.p = k.at.of(q.p) }
+    curve(ks, false)
+}
+pub fn Pad.shape(k: Pad, s: str) -> Vec<V2> {
+    let ks = knots(s)
+    for q in mut ks { q.p = k.at.of(q.p) }
+    curve(ks, true)
+}
+
+pub fn Pad.area(k: Pad, s: str) -> Vec<Vec<V2>> {
+    let out: Vec<Vec<V2>> = []
+    for one in s.split("|") { out.push(k.shape(one)) }
+    out
+}
+
+pub fn Pad.trace(mut k: Pad, path: [V2], s: Stick) {
+    let seed = k.luck.seed()
+    k.run(shaky(path, s.shake, seed), s)
+}
+pub fn Pad.line(mut k: Pad, s: str, st: Stick) { k.trace(k.path(s), st) }
+pub fn Pad.trace_ring(mut k: Pad, path: [V2], st: Stick) {
+    let n = path.len()
+    if n < 4 { return }
+    let start = k.luck.pick(n)
+    let over = (f(n) * k.luck.span(0.01, 0.06)).to_u64() + 1
+    let round: Vec<V2> = []
+    for i in 0..n + over { round.push(path[(start + i) % n]) }
+    k.trace(round, st)
+}
+pub fn Pad.dot(mut k: Pad, at: V2, st: Stick) {
+    let c = k.at.of(at)
+    let a = k.luck.span(0.0, TAU)
+    let r = st.wide * 0.16
+    k.run([c.add(aim(a, r)), c.add(aim(a + 2.2, r * 0.8)), c.add(aim(a + 4.0, r))], Stick { land: 0.1, lift: 0.1, ..st })
+}
+pub fn Pad.tick(mut k: Pad, a: V2, b: V2, st: Stick) {
+    let p = k.at.of(a)
+    let q = k.at.of(b)
+    let bow = q.sub(p).side().mul(k.luck.sway(0.09) / (1.0 + q.sub(p).len() * 0.02))
+    let path: Vec<V2> = []
+    let steps = umax((q.sub(p).len() / 2.4).to_u64(), 3)
+    for i in 0..steps + 1 {
+        let t = f(i) / f(steps)
+        path.push(p.lerp(q, t).go(bow, 4.0 * t * (1.0 - t)))
+    }
+    k.trace(path, Stick { shake: st.shake * 0.5, ..st })
+}

@@ -1,0 +1,428 @@
+namespace doodle
+
+pub const DIAMONDS: u32 = 0
+pub const BANDS: u32 = 1
+pub const NET: u32 = 2
+pub const VIPER: u32 = 3
+pub const WATCHING: u32 = 4
+pub const GLAZED: u32 = 5
+pub const STARRY: u32 = 6
+
+@derive(Copy)
+pub struct Hide { pub coat: u32, pub hue: V3, pub dark: V3, pub mark: V3, pub set: V3, pub belly: V3, pub eye: V3 }
+
+pub struct Snake { pub path: Vec<V2>, pub r: f32, pub hide: Hide, pub under: f32 = 1.0, pub tail: f32 = 0.40, pub view: u32 = 0, pub weave: f32 = 0.0, pub phase: f32 = 0.0 }
+
+struct Spine { mid: Vec<V2>, across: Vec<V2>, w: Vec<f32>, long: f32 }
+const PACE: f32 = 2.5
+
+fn evenly(p: [V2], gap: f32) -> Vec<V2> {
+    let out: Vec<V2> = [p[0]]
+    let left = gap
+    for i in 1..p.len() {
+        let a = p[i - 1]
+        let d = p[i].sub(a)
+        let long = d.len()
+        if long <= 0.0001 { continue }
+        let at = left
+        while at <= long {
+            out.push(a.go(d, at / long))
+            at += gap
+        }
+        left = at - long
+    }
+    out
+}
+fn spine_of(a: Snake, seed: u32) -> Spine {
+    let mid = evenly(a.path, PACE)
+    let n = mid.len()
+    let across: Vec<V2> = []
+    let w: Vec<f32> = []
+    for i in 0..n {
+        let p = mid[if i >= 4 { i - 4 } else { 0 }]
+        let q = mid[umin(i + 4, n - 1)]
+        across.push(q.sub(p).norm().side())
+        let t = f(i) / f(n - 1)
+        w.push(a.r * (0.05 + 0.95 * power(step(0.0, a.tail, t), 0.8)) * mix(1.0, 0.78, step(0.84, 0.985, t)) * (1.0 + 0.055 * noise1(f(i) * 0.05, seed)))
+    }
+    Spine { mid, across, w, long: f(n - 1) * PACE }
+}
+fn Spine.at(b: Spine, s: f32, u: f32) -> V2 {
+    let x = min(max(s / PACE, 0.0), f(b.mid.len() - 1) - 0.001)
+    let i = x.to_u64()
+    let t = x - f(i)
+    b.mid[i].lerp(b.mid[i + 1], t).go(b.across[i].lerp(b.across[i + 1], t), u * mix(b.w[i], b.w[i + 1], t))
+}
+fn Spine.side(b: Spine, s: f32) -> V2 { b.across[umin((max(s, 0.0) / PACE).to_u64(), b.across.len() - 1)] }
+fn Spine.wide(b: Spine, s: f32) -> f32 { b.w[umin((max(s, 0.0) / PACE).to_u64(), b.w.len() - 1)] }
+fn Spine.turn(b: Spine, s: f32) -> f32 { let c = b.side(s); std.f32.atan2(-c.x, c.y) }
+fn Spine.edge(b: Spine, from: f32, to: f32, u: f32) -> Vec<V2> {
+    let n = umax(((to - from) / PACE).to_u64(), 2)
+    let out: Vec<V2> = []
+    for i in 0..n + 1 { out.push(b.at(mix(from, to, f(i) / f(n)), u)) }
+    out
+}
+fn Spine.patch(b: Spine, p: [V2], round: bool) -> Vec<V2> {
+    let out: Vec<V2> = []
+    let n = p.len()
+    for i in 0..(if round { n } else { n - 1 }) {
+        let a = p[i]
+        let c = p[(i + 1) % n]
+        let m = umax((max(abs(c.x - a.x), abs(c.y - a.y) * b.wide(a.x)) / 2.6).to_u64(), 1)
+        for j in 0..m { let t = f(j) / f(m); out.push(b.at(mix(a.x, c.x, t), mix(a.y, c.y, t))) }
+    }
+    if !round { out.push(b.at(p[n - 1].x, p[n - 1].y)) }
+    out
+}
+
+fn back_at(m: f32, x: f32) -> f32 { if m == 0.0 { x * 0.94 } else { m * (-0.21 + 0.77 * x) } }
+fn fit(x: f32, lo: f32, hi: f32) -> f32 { min(max(x, lo), hi) }
+
+fn Snake.deep(a: Snake, d: f32, i: f32, part: f32) -> f32 { d + 0.004 * i + a.weave * (sin(i * part / (a.r * 7.4) * TAU + a.phase) + 1.0) * 0.5 * step(1.0, 4.0, i) }
+fn Snake.over(a: Snake, d: f32, i: f32, part: f32) -> f32 { min(a.deep(d, max(i, 1.0), part), a.deep(d, max(i - 1.0, 1.0), part)) }
+pub fn winding(base: [V2], far: f32, long: f32, phase: f32) -> Vec<V2> {
+    let mid = evenly(base, PACE)
+    let n = mid.len()
+    let out: Vec<V2> = []
+    for i in 0..n {
+        let a = mid[if i >= 5 { i - 5 } else { 0 }]
+        let b = mid[umin(i + 5, n - 1)]
+        let t = f(i) / f(n - 1)
+        out.push(mid[i].go(b.sub(a).norm().side(), far * sin(f(i) * PACE / long * TAU + phase) * step(1.0, 0.86, t)))
+    }
+    out
+}
+
+pub fn Pad.snake(mut k: Pad, a: Snake) {
+    let home = k.at
+    let d = k.depth
+    k.at = Place {}
+    let b = spine_of(a, k.luck.seed())
+    let way = aim(b.turn(b.long), 1.0)
+    let m = a.under
+    let c = a.hide
+    let size = a.r / 10.0
+    k.at = Place { x: way.mul(size), y: way.side().mul(size * (if m < 0.0 { -1.0 } else { 1.0 })), o: b.mid[b.mid.len() - 1].go(way, -size) }
+    if a.view == 1 { k.head_open(c) } else if a.view == 2 { k.head_above(c) } else if a.view == 3 { k.great_head(c) } else { k.head_side(c) }
+    k.at = Place {}
+    let n = umax((b.long / (a.r * 2.2)).to_u64(), 2)
+    let part = b.long / f(n)
+    for i in 0..n {
+        let s1 = b.long - f(i) * part
+        let s0 = max(s1 - part - 1.5, 0.0)
+        let w = b.wide((s0 + s1) * 0.5)
+        k.depth = a.deep(d, f(i + 1), part)
+        let free = 1.0 + 3.6 / max(w, 6.0)
+        k.claim(strip(b.edge(s0, s1, free), b.edge(s0, s1, -free)))
+        let turn = b.turn((s0 + s1) * 0.5)
+        let to: f32 = if m == 0.0 { 1.0 } else { m * 0.57 }
+        k.scrub([strip(b.edge(s0, s1, to), b.edge(s0, s1, if m == 0.0 { -1.0 } else { -m }))], crayon(c.hue, fit(w * 0.34, 3.4, 9.0)).hard(0.98), Rub { turn: turn + 1.15, gap: 0.54, rag: 0.4 })
+        if c.coat == GLAZED { k.scrub([strip(b.edge(s0, s1, 0.96), b.edge(s0, s1, -0.96))], crayon(soot(), fit(w * 0.30, 3.4, 9.0)).hard(0.94), Rub { turn: turn + 0.85, gap: 0.72, rag: 0.4 }) }
+        if m != 0.0 { k.scrub([strip(b.edge(s0, s1, m * 0.55), b.edge(s0, s1, m))], crayon(c.belly, fit(w * 0.22, 3.0, 6.0)).hard(0.98), Rub { turn: turn + 0.2, gap: 0.54, rag: 0.5 }) }
+    }
+    k.coat(b, a, d, part)
+    let light = v2(-0.56, -0.83)
+    let s = b.long - 2.0
+    let mark = if a.r > 40.0 { crayon(soot(), 3.4).hard(0.86) } else { crayon(soot(), 2.7).hard(0.84) }
+    while s > a.r {
+        let w = b.wide(s)
+        let lit = b.side(s).dot(light)
+        let dark: f32 = if lit > 0.0 { -1.0 } else { 1.0 }
+        k.depth = a.deep(d, floor((b.long - s) / part) + 1.0, part)
+        if w > 5.0 && abs(lit) > 0.16 {
+            let reach_ = (0.24 + 0.36 * abs(lit)) * k.luck.span(0.62, 1.1)
+            k.tick(b.at(s, dark * 0.90), b.at(s + w * 0.16, dark * (0.92 - reach_)), mark.flick(9.0))
+        }
+        if w > 9.0 && k.luck.often(0.07) { k.trace(b.edge(s, min(s + w * k.luck.span(0.5, 1.5), b.long), -dark * k.luck.span(0.40, 0.72)), blade(fit(w * 0.09, 1.7, 3.6)).hard(0.92)) }
+        s -= fit(w * 0.16, 2.8, 7.0)
+    }
+    if m != 0.0 {
+        let q = b.long - 3.0
+        while q > a.r * 1.3 {
+            let w = b.wide(q)
+            k.depth = a.deep(d, floor((b.long - q) / part) + 1.0, part)
+            k.tick(b.at(q, m * 0.57), b.at(q - w * 0.10, m * 0.97), pen(soot(), fit(w * 0.075, 1.5, 2.4)))
+            q -= fit(w * 0.34, 4.2, 16.0)
+        }
+    }
+    let ink = crayon(soot(), fit(a.r * 0.17, 3.0, 5.6)).hard(0.98)
+    for i in 0..n {
+        let s1 = min(b.long - f(i) * part + 3.0, b.long)
+        let s0 = max(b.long - f(i + 1) * part - 3.0, 0.0)
+        k.depth = a.over(d, f(i + 1), part)
+        for u in [1.0f32, -1.0] { k.sketch(b.edge(s0, s1, u), ink) }
+        if m != 0.0 && b.wide((s0 + s1) * 0.5) > 6.0 { k.trace(b.edge(s0, s1, m * 0.56), pen(soot(), fit(a.r * 0.08, 1.7, 2.6))) }
+    }
+    k.depth = d
+    k.at = home
+}
+
+fn Pad.coat(mut k: Pad, b: Spine, a: Snake, d: f32, part: f32) {
+    let c = a.hide
+    let m = a.under
+    let s = b.long - a.r * 0.75
+    let i: u64 = 0
+    let glass: [V3; 7] = [crimson(), old_gold(), oxblood(), ultra(), crimson(), old_gold(), oxblood()]
+    let kinds: [u32; 5] = [LATTICE, SCALES, PLAIN, DOTS, STRIPES]
+    while s > a.r * 0.8 {
+        let w = b.wide(s)
+        if w < 3.6 { break }
+        k.depth = a.over(d, floor((b.long - s) / part) + 1.0, part)
+        let turn = b.turn(s)
+        let ink = pen(soot(), fit(w * 0.10, 1.7, 3.0))
+        let fill_ = crayon(c.mark, fit(w * 0.26, 3.0, 7.5)).hard(0.98)
+        let way = Rub { turn: turn + 0.5, gap: 0.52, rag: 0.5 }
+        if c.coat == DIAMONDS {
+            let p = w * 1.95
+            let one = b.patch([v2(s - p * 0.46, back_at(m, 0.0)), v2(s, back_at(m, -0.80)), v2(s + p * 0.46, back_at(m, 0.0)), v2(s, back_at(m, 0.80))], true)
+            k.scrub([one.clone()], fill_, way)
+            k.trace_ring(one, ink)
+            if w > 8.0 {
+                let in_ = b.patch([v2(s - p * 0.21, back_at(m, 0.0)), v2(s, back_at(m, -0.36)), v2(s + p * 0.21, back_at(m, 0.0)), v2(s, back_at(m, 0.36))], true)
+                k.scrub([in_.clone()], on(c.mark, c.set, fit(w * 0.17, 2.6, 5.0)), Rub { turn: turn + 0.9, gap: 0.5, rag: 0.4 })
+                k.trace_ring(in_, ink.wider(1.7))
+            }
+            for x in [-0.84f32, 0.80] { k.dot(b.at(s - p * 0.5, back_at(m, x)), on(c.hue, c.set, fit(w * 0.24, 2.6, 7.0))) }
+            s -= p
+        } else if c.coat == BANDS {
+            let one: Vec<V2> = []
+            let far: Vec<V2> = []
+            for j in 0..9 { let x = f(j) / 4.0 - 1.0; one.push(v2(s + w * 0.32 - w * 0.34 * (1.0 - x * x), back_at(m, x))); far.push(v2(s - w * 0.32 - w * 0.34 * (1.0 - x * x), back_at(m, x))) }
+            k.scrub([b.patch(strip(one, far), true)], fill_, way)
+            k.trace(b.patch(one, false), on(c.hue, c.set, fit(w * 0.13, 2.0, 4.0)))
+            k.trace(b.patch(far, false), on(c.hue, c.set, fit(w * 0.13, 2.0, 4.0)))
+            s -= w * 1.42
+        } else if c.coat == NET {
+            for q in [1.0f32, -1.0] {
+                let one: Vec<V2> = []
+                for j in 0..7 { let x = f(j) / 3.0 - 1.0; one.push(v2(s + q * x * w * 0.80, back_at(m, x))) }
+                k.trace(b.patch(one, false), on(c.hue, c.mark, fit(w * 0.10, 1.8, 3.2)))
+            }
+            k.dot(b.at(s - w * 0.31, back_at(m, 0.0)), on(c.hue, c.set, fit(w * 0.22, 2.6, 6.0)))
+            if i % 2 == 0 { for x in [-0.78f32, 0.76] { k.dot(b.at(s, back_at(m, x)), on(c.hue, c.set, fit(w * 0.16, 2.2, 5.0))) } }
+            s -= w * 0.62
+        } else if c.coat == VIPER {
+            let p = w * 1.7
+            let one = b.patch([v2(s, back_at(m, -0.46)), v2(s - p * 0.5, back_at(m, 0.42)), v2(s - p, back_at(m, -0.46))], false)
+            k.trace(one, crayon(c.mark, fit(w * 0.46, 4.0, 14.0)).hard(1.0).blunt())
+            k.trace(one, crayon(c.mark, fit(w * 0.36, 3.4, 11.0)).hard(1.0).blunt())
+            if w > 9.0 { k.trace(one, on(c.mark, c.set, fit(w * 0.10, 1.7, 3.0))) }
+            k.dot(b.at(s - p * 0.5, back_at(m, -0.70)), crayon(c.mark, fit(w * 0.26, 3.0, 8.0)).hard(1.0))
+            k.dot(b.at(s, back_at(m, 0.70)), crayon(c.mark, fit(w * 0.26, 3.0, 8.0)).hard(1.0))
+            s -= p
+        } else if c.coat == WATCHING {
+            let p = w * 2.5
+            let lid: Vec<V2> = []
+            let low: Vec<V2> = []
+            for j in 0..13 { let t = f(j) / 12.0; let up = power(sin(PI * t), 0.8); lid.push(v2(s + (0.5 - t) * w * 2.0, back_at(m, 0.02 - 0.84 * up))); low.push(v2(s + (0.5 - t) * w * 2.0, back_at(m, 0.02 + 0.76 * up))) }
+            k.scrub([b.patch(strip(lid, low), true)], on(c.hue, c.set, fit(w * 0.24, 3.0, 6.0)), Rub { turn: turn + 0.3, gap: 0.5, rag: 0.4 })
+            let o = b.at(s, back_at(m, -0.06))
+            k.scrub([blob(o, w * 0.44, w * 0.44, 0.0, 0.05, k.luck.seed())], crayon(c.mark, fit(w * 0.2, 2.8, 5.0)).hard(1.0), Rub { turn: 0.7, gap: 0.5, rag: 0.4 })
+            k.trace_ring(blob(o, w * 0.45, w * 0.45, 0.0, 0.05, k.luck.seed()), ink)
+            k.dot(o, crayon(soot(), w * 0.42).hard(1.0))
+            k.dot(o.add(v2(-w * 0.14, -w * 0.16)), chalk(bone(), fit(w * 0.15, 2.0, 5.0)).hard(1.0))
+            k.trace(b.patch(lid, false), crayon(soot(), fit(w * 0.17, 2.6, 5.0)).hard(1.0))
+            k.trace(b.patch(low, false), ink)
+            k.dot(b.at(s - p * 0.5, back_at(m, 0.0)), on(c.hue, c.set, fit(w * 0.2, 2.4, 6.0)))
+            s -= p
+        } else if c.coat == STARRY {
+            let x = k.luck.sway(0.52)
+            if i % 4 == 3 { k.moon(b.at(s, back_at(m, x * 0.5)), w * 0.40, k.luck.span(0.0, TAU), 0.5, Print { kind: PLAIN, ground: c.set, figure: c.set, accent: c.set }, c.set) } else { k.star(b.at(s, back_at(m, x)), w * k.luck.span(0.26, 0.42), 4, on(c.hue, c.mark, fit(w * 0.10, 2.0, 3.2))) }
+            for _ in 0..3 { k.dot(b.at(s + k.luck.sway(w * 0.6), back_at(m, k.luck.sway(0.9))), on(c.hue, c.mark, k.luck.span(2.0, 3.6))) }
+            s -= w * 1.05
+        } else {
+            let p = w * 0.50
+            for q in [1.0f32, -1.0] {
+                let up = b.side(s).mul(-q)
+                let hue = glass[(i * 3 + (if q > 0.0 { 0 } else { 4 }) + i / 5) % 7]
+                k.pane(b.at(s, q * 0.93), w * 0.182, w * 0.80, std.f32.atan2(up.y, up.x) + PI * 0.5, hue, kinds[(i * 2 + i / 3) % 5], false)
+                k.tick(b.at(s - p * 0.5, q * 0.97), b.at(s - p * 0.5, q * 0.30), on(c.hue, c.set, fit(w * 0.040, 1.7, 2.8)))
+                if i % 2 == 0 && w > 16.0 { k.spike(b.at(s - p * 0.5, q * 0.98), b.side(s).mul(q), w * 0.36, w * 0.10) }
+            }
+            k.dot(b.at(s, 0.0), on(c.hue, c.set, fit(w * 0.09, 3.0, 5.6)))
+            s -= p
+        }
+        i += 1
+    }
+}
+
+fn Pad.own_place(mut k: Pad, shape: [V2]) {
+    k.claim(shape)
+    let d = k.depth
+    k.depth = d + 0.03
+    k.claim(grown(shape, 3.8))
+    k.depth = d
+}
+
+fn Pad.tongue(mut k: Pad, stem: str, one: str, two: str) {
+    let s = k.at.x.len()
+    for q in [stem.clone(), one.clone(), two.clone()] {
+        let p = k.path(q)
+        let (l, r) = sides(p, { _ => 1.2 * s })
+        k.claim(strip(l, r))
+        k.trace(p, crayon(vermilion(), fit(s * 1.7, 2.8, 5.0)).hard(1.0))
+    }
+    k.line(stem, pen(oxblood(), fit(s * 0.6, 1.4, 2.2)))
+}
+fn Pad.snake_eye(mut k: Pad, c: V2, r: f32, hue: V3, lean: f32) {
+    let s = k.at.x.len()
+    let o = k.at.of(c)
+    let home = k.at
+    let up = k.at.y.norm()
+    let on_ = k.at.x.norm()
+    k.at = Place {}
+    let ball_ = blob(o, r * s * 1.12, r * s, std.f32.atan2(on_.y, on_.x), 0.05, k.luck.seed())
+    k.scrub([ball_.clone()], chalk(hue, fit(r * s * 0.5, 2.8, 6.0)).hard(1.0), Rub { turn: 0.8, gap: 0.45, rag: 0.4 })
+    k.trace_ring(ball_, crayon(soot(), fit(s * 0.9, 2.2, 3.6)).hard(1.0))
+    k.tick(o.go(up, -r * s * 0.86).go(on_, lean * s), o.go(up, r * s * 0.86).go(on_, -lean * s), crayon(soot(), fit(r * s * 0.42, 2.2, 5.6)).hard(1.0).blunt())
+    k.dot(o.add(v2(-r * s * 0.42, -r * s * 0.40)), chalk(bone(), fit(r * s * 0.30, 1.8, 4.6)).hard(1.0))
+    k.at = home
+}
+
+fn Pad.spike(mut k: Pad, o: V2, up: V2, high: f32, wide: f32) {
+    let home = k.at
+    k.at = Place {}
+    let v = up.side()
+    let one = curve([Knot { p: o.go(v, -wide), hard: true }, Knot { p: o.go(up, high * 0.34).go(v, -wide * 0.72), hard: false }, Knot { p: o.go(up, high), hard: true }, Knot { p: o.go(up, high * 0.34).go(v, wide * 0.72), hard: false }, Knot { p: o.go(v, wide), hard: true }], true)
+    k.claim(one)
+    k.scrub([one.clone()], crayon(soot(), fit(wide * 0.7, 2.6, 5.0)).hard(1.0), Rub { turn: 0.7, gap: 0.5, rag: 0.3 })
+    k.trace_ring(one, pen(soot(), 2.0))
+    k.dot(o.go(up, high * 1.04), crayon(soot(), fit(wide * 0.9, 2.8, 5.0)).hard(1.0))
+    k.at = home
+}
+
+fn Pad.head_side(mut k: Pad, c: Hide) {
+    let s = k.at.x.len()
+    let lie = std.f32.atan2(k.at.x.y, k.at.x.x)
+    let ink = crayon(soot(), fit(s * 1.5, 3.0, 5.2)).hard(1.0)
+    let thin = pen(soot(), fit(s * 0.62, 1.5, 2.4))
+    k.tongue("45,3.4 53,4.6 60,2.6 67,4", "67,4 73,0.6 79,1.2", "67,4 72,7.4 76,11.4")
+    let line = "-4,-8.4 3,-9.2 9,-13.2 17,-14.6 25,-12.8 33,-8.6 41,-5.6 46.4,-2.8 47.8,0.8 46.6,4.0! 41,6.6 31,8.8 20,12.6 11,13.4 3,10 -4,8.4"
+    let head = k.area(line)
+    k.own_place(head[0])
+    k.scrub(head, crayon(c.hue, fit(s * 2.7, 3.4, 9.0)).hard(1.0), Rub { turn: lie + 1.1, gap: 0.52, rag: 0.4 })
+    k.scrub(k.area("46.4,4.0! 38,4.8 28,5.6 18,8.2 11,12 9.6,13.2! 20,12.6 31,8.8 41,6.6"), chalk(c.belly, fit(s * 1.7, 2.8, 6.0)).hard(1.0), Rub { turn: lie + 0.2, gap: 0.46, rag: 0.3 })
+    k.scrub(k.area("-4,-8.4 3,-9.2 9,-13.2 17,-14.6 25,-12.8 33,-8.6 41,-5.6 33,-6.4 24,-9.6 15,-11 6,-7 -4,-5"), crayon(c.dark, fit(s * 1.8, 3.0, 6.0)).hard(0.96), Rub { turn: lie + 0.5, gap: 0.6, rag: 0.3 })
+    k.scrub(k.area("25,-3.6 16,1.0 6,3.4 -5,3.0 -5,-1.4 5,-1.6 15,-4.2 24,-7"), crayon(c.mark, fit(s * 1.7, 2.8, 5.4)).hard(1.0), Rub { turn: lie + 0.2, gap: 0.5, rag: 0.3 })
+    k.line("25,-7 15,-4.4 5,-1.8 -5,-1.6", on(c.hue, c.set, fit(s * 0.6, 1.7, 2.8)))
+    k.line("24,-3.2 16,1.4 6,3.8 -5,3.4", on(c.hue, c.set, fit(s * 0.6, 1.7, 2.8)))
+    let scale = on(c.hue, c.set, fit(s * 0.5, 1.5, 2.2))
+    for q in [(34.0f32, -4.0f32), (38.4, -2.0), (30.0, -1.2), (34.2, 0.8), (38.8, 2.2), (26.4, 1.6), (30.2, 3.2), (22.2, 3.8), (42.6, -0.6)] { k.trace(smooth([k.at.of(v2(q.0, q.1)), k.at.of(v2(q.0 + 1.3, q.1 + 1.6)), k.at.of(v2(q.0 + 3.2, q.1 + 1.3))]), scale) }
+    for i in 0..7 { let x = 16.0 + f(i) * 4.2; k.tick(v2(x, 8.4 - 0.15 * (x - 16.0)), v2(x - 1.4, 12.4 - 0.21 * (x - 16.0)), thin) }
+    k.line("46.6,3.9 38,4.6 28,5.4 18,8.0 11.4,12.2", ink)
+    k.snake_eye(v2(28.4, -5.6), 2.9, c.eye, 0.3)
+    k.line("16,-10.4 24,-10.2 30,-7.8 35.4,-4.8", ink.wider(fit(s * 2.3, 3.2, 7.4)))
+    k.line("24.4,-2.6 28.6,-1.8 32.4,-3.0", thin)
+    k.dot(v2(43.4, -1.8), crayon(soot(), fit(s * 1.2, 2.2, 4.2)).hard(1.0))
+    k.sketch(k.path(line), ink)
+}
+fn Pad.great_head(mut k: Pad, c: Hide) {
+    let s = k.at.x.len()
+    let lie = std.f32.atan2(k.at.x.y, k.at.x.x)
+    let ink = crayon(soot(), 5.4).hard(1.0)
+    let gold = on(soot(), c.set, 2.6)
+    k.tongue("52,3.6 60,5.4 68,3 75,4.8", "75,4.8 81,1.4 87,1.8", "75,4.8 80,8.6 84,13")
+    let line = "-4,-9.6 3,-10.8 10,-15.4 19,-17.6 28,-15.8 37,-11.4 46,-7.6 52,-3.8 53.6,0.8 52,4.6! 46,8 35,11 23,14.8 12,15.6 3,11.8 -4,9.6"
+    let head = k.area(line)
+    k.own_place(head[0])
+    let d = k.depth
+    k.scrub(head, crayon(ultra(), 9.0).hard(0.95), Rub { turn: lie + 0.4, gap: 0.62, rag: 0.4 })
+    k.scrub(head, crayon(soot(), 9.0).hard(1.0), Rub { turn: lie + 1.0, gap: 0.60, rag: 0.4 })
+    k.depth = max(d - 0.05, 0.01)
+    let eye_ = k.at.of(v2(27.0, -5.8))
+    let own_ = k.at
+    k.at = Place {}
+    k.scrub([circle(eye_, 6.3 * s)], chalk(lemon(), 7.0).hard(1.0), Rub { turn: lie + 0.7, gap: 0.40, rag: 0.0 })
+    k.at = own_
+    k.rosace(eye_, 5.6 * s, 12, [crimson(), oxblood(), vermilion(), old_gold()], [])
+    let u = k.at.y.norm()
+    let slit: Vec<Vec<V2>> = [curve([Knot { p: eye_.go(u, -5.2 * s), hard: true }, Knot { p: eye_.go(u.side(), 1.5 * s), hard: false }, Knot { p: eye_.go(u, 5.2 * s), hard: true }, Knot { p: eye_.go(u.side(), -1.5 * s), hard: false }], true)]
+    k.scrub(slit, crayon(soot(), 5.0).hard(1.0), Rub { turn: lie + 1.4, gap: 0.45, rag: 0.3 })
+    k.trace_ring(slit[0], crayon(soot(), 3.4).hard(1.0))
+    for i in 0..11 {
+        let t = f(i) / 10.0
+        let foot = k.at.of(v2(mix(14.6, 48.6, t), mix(13.9, 7.6, power(t, 0.8))))
+        let one = lancet(foot, 0.0, mix(5.4, 3.4, t) * s, lie - PI * 0.5 + mix(-0.16, 0.0, t), 1.22 * s)
+        k.scrub([one.clone()], chalk(if i % 4 == 2 { c.set } else { bone() }, 4.2).hard(1.0), Rub { turn: lie + 1.2, gap: 0.46, rag: 0.3 })
+        k.trace_ring(one, pen(soot(), 2.2))
+    }
+    k.depth = d
+    k.line("52,4.2 42,4.8 31,5.8 20,8.4 11.6,13.0", chalk(bone(), 3.0).hard(1.0))
+    for q in ["52.4,-3 46,-2.6 41,-6.6", "46,-2.6 44.6,2.2 50,4", "44.6,2.2 37,1.2 34.6,-7.4", "37,1.2 32.4,4.8", "10,-15 13.6,-9 19,-12.4 20.4,-17", "13.6,-9 7.6,-5.4 1.6,-10", "7.6,-5.4 11.4,1 18.6,-2.4", "11.4,1 4.6,5.2 -3,1.6 -3.4,-4.4", "4.6,5.2 9.4,10.4 16.4,6.6 18.8,1.4", "7.6,-5.4 1.4,-2.4 -3.6,-4.6", "19,-12.4 28.6,-13.4 37.4,-10.6", "4.6,5.2 1.4,10.4"] { k.line(q, gold) }
+    for q in [(12.4f32, -12.0f32, 0u64), (3.6, -7.0, 1), (12.4, -4.0, 2), (3.0, 1.2, 0), (11.2, 5.6, 1), (41.0, -2.2, 1), (48.4, 0.6, 0), (23.6, -14.8, 1)] { k.dot(v2(q.0, q.1), crayon([crimson(), old_gold(), vermilion()][q.2], 2.2 * s).hard(1.0)) }
+    k.line("14,-13.2 24,-13.8 33,-10.6 38,-5.6", ink.wider(1.7 * s))
+    k.line("15,-14.2 24,-14.9 34,-11.4", gold)
+    k.dot(v2(49.2, -1.6), chalk(bone(), 1.1 * s).hard(1.0))
+    k.sketch(k.path(line), ink)
+    let up = k.at.y.norm().mul(-1.0)
+    for q in [(-1.0f32, -9.6f32, 9.0f32, -0.30f32), (5.0, -11.8, 12.0, -0.22), (11.4, -15.6, 14.0, -0.12), (18.4, -17.2, 10.0, 0.0)] { k.spike(k.at.of(v2(q.0, q.1)), up.turn(q.3), q.2 * s, 1.5 * s) }
+}
+fn Pad.head_open(mut k: Pad, c: Hide) {
+    let s = k.at.x.len()
+    let lie = std.f32.atan2(k.at.x.y, k.at.x.x)
+    let ink = crayon(soot(), fit(s * 1.5, 3.0, 5.2)).hard(1.0)
+    let thin = pen(soot(), fit(s * 0.62, 1.5, 2.4))
+    k.tongue("24,8.6 35,9.4 45,6.2 54,7.8", "54,7.8 61,4 67,4.6", "54,7.8 60,11 64,15.4")
+    let upper = k.area("-4,-8.4 3,-9.6 9,-14.8 17,-18 26,-18.2 35,-16 43,-13.8 48,-11.2 48.2,-8.2! 40,-6.2 28,-2.4 13,5.4! 3,3")
+    let lower = k.area("13,5.4! 23,10.4 34,15.6 42.6,19.4 43.4,22.2! 35,21.6 22,18.4 11,14.6 3,10.4 -4,8.4 -2,3")
+    let gorge = k.area("10,5! 28,-3.2 40,-7 43,-4 40,8 38,17 23,11")
+    k.own_place(upper[0])
+    k.own_place(lower[0])
+    k.claim(gorge[0])
+    k.scrub(gorge, crayon(oxblood(), fit(s * 2.4, 3.0, 7.0)).hard(1.0), Rub { turn: lie + 0.7, gap: 0.48, rag: 0.3 })
+    k.scrub(k.area("10,5! 22,0.4 32,1 31,9 23,11"), crayon(soot(), fit(s * 2.2, 3.0, 6.0)).hard(1.0), Rub { turn: lie + 1.2, gap: 0.50, rag: 0.3 })
+    k.line("22,8.2 34,9.2 40,7.6", crayon(vermilion(), fit(s * 1.6, 2.8, 5.0)).hard(1.0))
+    k.scrub(upper, crayon(c.hue, fit(s * 2.7, 3.4, 9.0)).hard(1.0), Rub { turn: lie + 1.1, gap: 0.52, rag: 0.4 })
+    k.scrub(lower, chalk(c.belly, fit(s * 2.2, 3.0, 7.0)).hard(1.0), Rub { turn: lie + 0.6, gap: 0.46, rag: 0.3 })
+    k.scrub(k.area("-4,-8.4 3,-9.6 9,-14.8 17,-18 26,-18.2 35,-16 43,-13.8 34,-13.4 25,-14.4 15,-13.2 6,-7.4 -4,-5"), crayon(c.dark, fit(s * 1.8, 3.0, 6.0)).hard(0.96), Rub { turn: lie + 0.3, gap: 0.6, rag: 0.3 })
+    k.scrub(k.area("26,-6.8 15,0 5,3.2 -5,3.0 -5,-1.4 5,-2 15,-5.4 25,-10.6"), crayon(c.mark, fit(s * 1.7, 2.8, 5.4)).hard(1.0), Rub { turn: lie + 0.2, gap: 0.5, rag: 0.3 })
+    k.line("25,-10.6 15,-5.6 5,-2.2 -5,-1.6", on(c.hue, c.set, fit(s * 0.6, 1.7, 2.8)))
+    for q in ["45,-8.2! 45.4,-1.4 41.2,5.4! 41.6,-1.6 41.4,-7.2!", "39.4,-6.4! 39.6,0 36.0,5.6! 36.2,-0.4 36.2,-5.2!"] {
+        let one = k.area(q)
+        k.scrub(one, chalk(bone(), fit(s * 1.3, 2.4, 4.4)).hard(1.0), Rub { turn: lie + 1.4, gap: 0.42, rag: 0.2 })
+        k.trace_ring(one[0], thin)
+    }
+    for i in 0..6 { let x = 22.0 + f(i) * 3.0; k.tick(v2(x, 9.8 + 0.46 * (x - 22.0)), v2(x - 0.2, 7.0 + 0.44 * (x - 22.0)), chalk(bone(), fit(s * 0.8, 1.8, 3.0)).hard(1.0)) }
+    k.line("48.2,-8.2 40,-6.2 28,-2.4 13,5.4", ink)
+    k.line("13,5.4 23,10.4 34,15.6 42.6,19.4", ink)
+    k.snake_eye(v2(29.4, -9.6), 2.9, c.eye, 0.4)
+    k.line("16,-14.2 25,-14.6 32,-12.4 37.4,-9.8", ink.wider(fit(s * 2.3, 3.2, 7.4)))
+    k.dot(v2(44.2, -11.0), crayon(soot(), fit(s * 1.2, 2.2, 4.2)).hard(1.0))
+    k.sketch(k.path("-4,-8.4 3,-9.6 9,-14.8 17,-18 26,-18.2 35,-16 43,-13.8 48,-11.2 48.2,-8.2"), ink)
+    k.sketch(k.path("42.6,19.4 43.4,22.2! 35,21.6 22,18.4 11,14.6 3,10.4 -4,8.4"), ink)
+    for i in 0..7 { let x = 15.0 + f(i) * 4.0; k.tick(v2(x, 8.6 + 0.44 * (x - 15.0)), v2(x - 1.8, 14.6 + 0.26 * (x - 15.0)), thin) }
+}
+fn Pad.head_above(mut k: Pad, c: Hide) {
+    let s = k.at.x.len()
+    let lie = std.f32.atan2(k.at.x.y, k.at.x.x)
+    let ink = crayon(soot(), fit(s * 1.6, 3.0, 5.8)).hard(1.0)
+    let thin = pen(soot(), fit(s * 0.6, 1.7, 2.8))
+    k.tongue("38,0 45,1.6 52,-0.6 58,0.6", "58,0.6 63,-2.6 67,-2.4", "58,0.6 63,3.2 66,6.4")
+    let head = k.area("-4,-8 4,-8.4 10,-13.6 18,-15.4 26,-12.4 34,-8 39.4,-3.6 40.6,0 39.4,3.6 34,8 26,12.4 18,15.4 10,13.6 4,8.4 -4,8")
+    k.claim(head[0])
+    k.scrub(head, crayon(c.hue, fit(s * 3.0, 3.4, 10.0)).hard(1.0), Rub { turn: lie + 1.1, gap: 0.52, rag: 0.6 })
+    for q in ["10,-13.6 18,-15.4 26,-12.4 34,-8 39.4,-3.6 32,-5.4 24,-8.8 17,-11.2", "10,13.6 18,15.4 26,12.4 34,8 39.4,3.6 32,5.4 24,8.8 17,11.2"] { k.scrub(k.area(q), crayon(c.mark, fit(s * 2.2, 3.0, 7.0)).hard(0.98), Rub { turn: lie + 0.7, gap: 0.54, rag: 0.4 }) }
+    for q in ["9,-12.6 17,-10.8 25,-8.4 33,-5.2 39,-3.0", "9,12.6 17,10.8 25,8.4 33,5.2 39,3.0", "36,-1.8 30,-2.4 26,0 30,2.4 36,1.8"] { k.line(q, thin.wider(fit(s * 0.8, 2.0, 3.6))) }
+    if s > 3.6 {
+        k.rosace(k.at.of(v2(12.6, 0.0)), 8.0 * s, 10, [crimson(), ochre(), ultra(), lemon(), oxblood()], [])
+    } else {
+        k.line("22,0 12,-5 3,0 12,5 22,0", on(c.hue, c.set, fit(s * 1.0, 2.0, 3.6)))
+        k.dot(v2(12.5, 0.0), on(c.hue, c.set, fit(s * 3.0, 3.0, 8.0)))
+    }
+    for y in [-1.0f32, 1.0] {
+        k.snake_eye(v2(27.6, y * 8.6), 2.6, c.eye, 0.0)
+        k.line(if y < 0.0 { "19,-12.6 26,-12.6 33.4,-7.2" } else { "19,12.6 26,12.6 33.4,7.2" }, ink.wider(fit(s * 2.0, 3.2, 8.0)))
+        k.dot(v2(37.0, y * 1.9), crayon(soot(), fit(s * 1.1, 2.2, 4.6)).hard(1.0))
+    }
+    k.sketch(k.path("-4,-8 4,-8.4 10,-13.6 18,-15.4 26,-12.4 34,-8 39.4,-3.6 40.6,0 39.4,3.6 34,8 26,12.4 18,15.4 10,13.6 4,8.4 -4,8"), ink)
+}
+
+fn Pad.pane(mut k: Pad, foot: V2, w: f32, h: f32, lean: f32, hue: V3, kind: u32, gone: bool) {
+    let up = lean - PI * 0.5
+    let one = lancet(foot, 0.0, h, up, w)
+    k.claim(one)
+    if !gone { k.pattern([one.clone()], Print { kind, ground: hue, figure: if light_of(hue) > 0.3 { oxblood() } else { lemon() }, accent: bone(), size: max(w * 0.95, 6.5), turn: 0.3 }) }
+    k.sketch_ring(one, crayon(soot(), min(max(w * 0.2, 2.2), 3.2)).hard(0.95))
+    k.tick(foot, foot.add(aim(up, h * 0.94)), pen(soot(), 1.8))
+    if gone { for i in 0..3 { let o = foot.add(aim(up, h * (0.2 + 0.2 * f(i)))); k.tick(o.add(aim(lean, -w * 0.96)), o.add(aim(lean, w * 0.96)), pen(soot(), 1.6)) } }
+}

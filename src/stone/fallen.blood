@@ -1,0 +1,80 @@
+namespace doodle
+
+fn broken_far(s: Shape, p: V3) -> f32 {
+    let d = min(s.head.far(p), s.hair.far(p))
+    for i in 0..s.lumps.len() - 1 {
+        let one = s.lumps[i]
+        let e = lump_far(one, p)
+        d = if one.cut { smax(d, -e - tear(p) * 0.6, one.soft) } else { smin(d, e, one.soft) }
+    }
+    if d > 12.0 { return d }
+    let q = s.lumps[s.lumps.len() - 1]
+    let b = p.sub(q.a).dot(q.b) + tear(p)
+    smax(d, b * 0.8, 0.9)
+}
+fn tear(p: V3) -> f32 {
+    let w = p.add(v3(noise3(p.x * 0.045, p.y * 0.045, p.z * 0.045, 1405), noise3(p.x * 0.045, p.y * 0.045, p.z * 0.045, 1406), noise3(p.x * 0.045, p.y * 0.045, p.z * 0.045, 1407)).mul(5.0))
+    let a = noise3(p.x * 0.020, p.y * 0.020, p.z * 0.020, 1401) * 8.0
+    a + 1.0 - facet(v3(w.x, w.y * 1.25, w.z), 34.0, 1402) * 13.0 - facet(w, 12.5, 1403) * 4.4 - facet(w, 4.6, 1409) * 1.5 + noise3(p.x * 0.40, p.y * 0.40, p.z * 0.40, 1404) * 0.34 + noise3(p.x * 1.1, p.y * 1.1, p.z * 1.1, 1408) * 0.26
+}
+fn facet(p: V3, size: f32, seed: u32) -> f32 {
+    let q = p.mul(1.0 / size)
+    let cx = floor(q.x)
+    let cy = floor(q.y)
+    let cz = floor(q.z)
+    let best: f32 = 9.0
+    for dz in 0..3 { for dy in 0..3 { for dx in 0..3 {
+        let gx = cx + f(dx) - 1.0
+        let gy = cy + f(dy) - 1.0
+        let gz = cz + f(dz) - 1.0
+        let h = hash(cell(gx) ^ hash(cell(gy) ^ hash(cell(gz) ^ seed)))
+        let e = q.sub(v3(gx + unit(h), gy + unit(hash(h + 1)), gz + unit(hash(h + 2))))
+        let far = e.dot(e)
+        if far * 0.55 - 1.3 * sqrt(far) > best { continue }
+        let lean = v3(unit(hash(h + 3)) - 0.5, unit(hash(h + 4)) - 0.5, unit(hash(h + 5)) - 0.5)
+        best = min(best, far * 0.55 + e.dot(lean) * 1.5 + unit(hash(h + 6)) * 0.30)
+    } } }
+    best
+}
+
+pub fn broken_head(open: f32, cell: f32) -> Mesh needs { std.tasks.Tasks } {
+    let own = frame(V3 {}, 1.0, 0.0, 0.0, 0.0)
+    let hair = hair_shape(own)
+    let bite = ball(v3(-52.0, -112.0, -52.0), v3(36.0, 26.0, 34.0), 1.0).gone()
+    let bite2 = ball(v3(88.0, 112.0, -52.0), v3(24.0, 34.0, 34.0), 1.0).gone()
+    let lumps: Vec<Lump> = [
+        limb(v3(0.0, 36.0, -94.0), 23.0, v3(0.0, 170.0, -104.0), 27.0, 6.0)
+        limb(v3(0.0, -10.0, -118.0), 58.0, v3(0.0, 190.0, -128.0), 56.0, 4.0)
+        bite, bite2
+        limb(v3(0.0, 128.0, -90.0), 0.0, v3(0.16, 0.97, 0.18).norm(), 0.0, 0.0)
+    ]
+    let s = Shape { kind: 5, head: Head.new(open), hair, lumps }
+    let m = carve(s, v3(-104.0, -142.0, -206.0), v3(104.0, 170.0, 30.0), cell)
+    m.k = Vec.filled<Wear>(m.p.len(), Wear {})
+    let off = lumps_of(s)
+    for i in 0..m.p.len() {
+        let p = m.p[i]
+        m.k[i].dirt = s.head.dirt(p)
+        let t = tear(p)
+        let c = step(2.6, 0.9, abs(p.sub(off[2].a).dot(off[2].b) + t))
+        for j in 0..2 { c = max(c, step(2.2, 0.7, abs(lump_far(off[j], p) + t * 0.6))) }
+        m.k[i].chip = c
+    }
+    m
+}
+fn lumps_of(s: Shape) -> Vec<Lump> { [s.lumps[2], s.lumps[3], s.lumps[4]] }
+
+fn fallen(cell: f32) -> Scene needs { std.tasks.Tasks } {
+    let k: f32 = 3.3
+    let m = Mesh.new()
+    m.join(broken_head(0.0, cell * 0.72), frame(v3(560.0, 1010.0, 0.0), k, -0.35, -0.15, 0.95), 0)
+    let faces: Vec<V3> = [v3(560.0, 1040.0, 260.0)]
+    let b = aged(move m, k, faces, 1.0, cell)
+    b.rifts = [
+        Rift { at: v3(178.0, 326.0, 20.0), n: v3(0.62, 0.74, 0.20).norm(), far: 104.0, wide: 0.80, seed: 1421 }
+        Rift { at: v3(226.0, 262.0, 10.0), n: v3(-0.50, 0.82, 0.24).norm(), far: 78.0, wide: 0.72, seed: 1431 }
+        Rift { at: v3(92.0, 372.0, 0.0), n: v3(0.86, -0.44, 0.24).norm(), far: 60.0, wide: 0.66, seed: 1441 }
+        Rift { at: v3(148.0, 250.0, 0.0), n: v3(0.90, 0.30, 0.20).norm(), far: 48.0, wide: 0.44, seed: 1451 }
+    ]
+    Scene { b, small: k, faces, quiet: 0.45, at: v2(0.0, 500.0), size: v2(1200.0, 1100.0), room: studio(), cloth: [], cw: 0, ch: 0, note: "", sea: 1.0 }
+}

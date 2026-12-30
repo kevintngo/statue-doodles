@@ -1,0 +1,163 @@
+namespace doodle
+
+pub fn Pad.twice(mut k: Pad, path: [V2], one: Stick, two: Stick) {
+    let off = v2(k.luck.sway(4.4), k.luck.sway(4.4))
+    let ghost: Vec<V2> = []
+    for q in path { ghost.push(q.add(off)) }
+    k.trace(path, one)
+    k.trace(piece(ghost, k.luck.span(0.0, 0.2), k.luck.span(0.7, 1.0)), two)
+}
+
+pub fn Pad.roundel(mut k: Pad, c: V2, r: f32, n: u64, turn: f32, one: Stick, two: Stick) {
+    k.twice(circle(c, r), one, two)
+    k.trace_ring(circle(c, r * 0.90), two)
+    k.trace_ring(foil(c, r * 0.80, n, turn), one)
+    k.trace_ring(foil(c, r * 0.66, n, turn), two)
+    for i in 0..n {
+        let a = turn + (f(i) + 0.5) / f(n) * TAU
+        k.trace_ring(circle(c.add(aim(a, r * 0.74)), r * 0.085), one)
+        k.dot(c.add(aim(a, r * 0.74)), one.wider(max(r * 0.05, 3.0)))
+    }
+    k.trace_ring(circle(c, r * 0.16), one)
+}
+
+pub fn ogive(l: V2, r: V2, spring: f32, tip: V2) -> Vec<V2> {
+    let a = v2(l.x, spring)
+    let b = v2(r.x, spring)
+    let left = smooth([a, v2(mix(a.x, tip.x, 0.045), mix(a.y, tip.y, 0.30)), v2(mix(a.x, tip.x, 0.24), mix(a.y, tip.y, 0.62)), v2(mix(a.x, tip.x, 0.58), mix(a.y, tip.y, 0.86)), tip])
+    let right = smooth([tip, v2(mix(b.x, tip.x, 0.58), mix(b.y, tip.y, 0.86)), v2(mix(b.x, tip.x, 0.24), mix(b.y, tip.y, 0.62)), v2(mix(b.x, tip.x, 0.045), mix(b.y, tip.y, 0.30)), b])
+    let out: Vec<V2> = []
+    for q in edged([l, a]) { out.push(q) }
+    for q in left { out.push(q) }
+    for q in right { out.push(q) }
+    for q in edged([b, r]) { out.push(q) }
+    loosen(out)
+}
+pub fn Pad.window_lines(mut k: Pad, foot: V2, wide: f32, high: f32, one: Stick, two: Stick) {
+    let w = wide * 0.5
+    let top = foot.y - high
+    let spring = top + wide * 0.86
+    k.twice(ogive(v2(foot.x - w, foot.y), v2(foot.x + w, foot.y), spring, v2(foot.x, top)), one, two)
+    k.trace(ogive(v2(foot.x - w * 0.88, foot.y), v2(foot.x + w * 0.88, foot.y), spring + w * 0.04, v2(foot.x, top + w * 0.20)), two)
+    for s in [-1.0f32, 1.0] {
+        let x = foot.x + s * w * 0.44
+        k.trace(ogive(v2(x - w * 0.36, foot.y), v2(x + w * 0.36, foot.y), spring + w * 0.98, v2(x, spring + w * 0.40)), one)
+        k.trace(ogive(v2(x - w * 0.27, foot.y), v2(x + w * 0.27, foot.y), spring + w * 1.02, v2(x, spring + w * 0.56)), two)
+        let y = spring + w * 1.3
+        while y < foot.y - 6.0 {
+            k.tick(v2(x - w * 0.27, y), v2(x + w * 0.27, y + k.luck.sway(2.0)), two)
+            y += w * 0.52 * k.luck.span(0.92, 1.08)
+        }
+    }
+    k.roundel(v2(foot.x, spring + w * 0.02), w * 0.36, 4, PI * 0.25, one, two)
+}
+
+pub fn Pad.vigil(mut k: Pad, at: Place, r: f32, iris: V3, glow_: V3, lashes: u64, wet: bool) {
+    let home = k.at
+    k.at = home.then(at)
+    let s = k.at.x.len()
+    let big = r * s
+    let ink = crayon(soot(), fit(big * 0.085, 2.6, 6.0)).hard(1.0)
+    let up: Vec<V2> = []
+    let low: Vec<V2> = []
+    let n: u64 = 30
+    for i in 0..n + 1 {
+        let t = f(i) / f(n)
+        let x = mix(-r, r, t)
+        let dip = mix(0.10, -0.05, t) * r
+        up.push(k.at.of(v2(x, dip - r * 0.56 * power(sin(PI * power(t, 0.92)), 0.86))))
+        low.push(k.at.of(v2(x, dip + r * 0.36 * power(sin(PI * power(t, 1.08)), 0.92))))
+    }
+    let ball_ = strip(up, low)
+    k.claim(ball_)
+    let u = k.at.y.norm().mul(-1.0)
+    let c = k.at.of(v2(0.0, -r * 0.10))
+    let home2 = k.at
+    k.at = Place {}
+    k.scrub([ball_.clone()], chalk(bone(), fit(big * 0.16, 3.0, 9.0)).hard(1.0), Rub { turn: 0.4, gap: 0.5, rag: 0.3 })
+    let ir = big * 0.40
+    let ring: Vec<V2> = []
+    for q in circle(c, ir) { if inside([ball_.clone()], q) { ring.push(q) } }
+    let disc: Vec<V2> = []
+    for q in blob(c, ir, ir, 0.0, 0.03, 9) { let q2 = q; if inside([ball_.clone()], q2) { disc.push(q2) } }
+    if disc.len() > 8 {
+        k.scrub([disc.clone()], crayon(iris, fit(ir * 0.22, 2.8, 8.0)).hard(1.0), Rub { turn: 1.1, gap: 0.5, rag: 0.2 })
+        let spokes = umax((ir * 0.9).to_u64(), 12)
+        for i in 0..spokes { let a = f(i) / f(spokes) * TAU; let far = c.add(aim(a, ir * 0.94)); if inside([ball_.clone()], far) { k.tick(c.add(aim(a, ir * k.luck.span(0.46, 0.60))), far, if i % 2 == 0 { crayon(glow_, fit(ir * 0.06, 1.7, 3.2)).hard(1.0) } else { pen(soot(), fit(ir * 0.05, 1.5, 2.6)) }) } }
+        k.within([ball_.clone()], circle(c, ir), ink.wider(fit(big * 0.06, 2.2, 4.6)))
+    }
+    k.scrub([blob(c, ir * 0.44, ir * 0.46, 0.0, 0.05, 5)], crayon(soot(), fit(ir * 0.2, 2.8, 7.0)).hard(1.0), Rub { turn: 0.6, gap: 0.44, rag: 0.2 })
+    k.scrub([blob(c.add(v2(-ir * 0.24, -ir * 0.26)), ir * 0.14, ir * 0.11, 0.5, 0.1, 7)], chalk(bone(), fit(ir * 0.12, 2.0, 5.0)).hard(1.0), Rub { turn: 0.4, gap: 0.5, rag: 0.1 })
+    for i in 2..29 { if i % 2 == 0 { k.tick(up[i], up[i].go(u, -big * 0.10 * k.luck.span(0.7, 1.4)), pen(soot(), fit(big * 0.03, 1.5, 2.4))) } }
+    k.sketch(up, ink.wider(fit(big * 0.12, 3.0, 8.0)))
+    k.sketch(low, ink)
+    let fold: Vec<V2> = []
+    for i in 3..29 { fold.push(up[i].go(u, big * (0.13 + 0.05 * sin(PI * f(i) / 30.0)))) }
+    k.trace(fold, ink.wider(fit(big * 0.05, 1.9, 3.4)))
+    for i in 0..lashes {
+        let t = (f(i) + 0.6) / (f(lashes) + 0.2)
+        let o = at_share(up, t).go(u, big * 0.04)
+        let way = u.turn((t - 0.5) * 1.5)
+        let long = big * (0.30 + 0.26 * sin(PI * t)) * k.luck.span(0.9, 1.1)
+        let v = way.side()
+        let w = fit(big * 0.035, 1.5, 4.0)
+        let one: Vec<V2> = [o.go(v, -w), o.go(way, long), o.go(v, w)]
+        k.scrub([one.clone()], crayon(soot(), 3.0).hard(1.0), Rub { turn: std.f32.atan2(way.y, way.x), gap: 0.5, rag: 0.2 })
+        k.tick(o, o.go(way, long), crayon(soot(), fit(big * 0.045, 2.2, 4.4)).hard(1.0).flick(long * 0.5))
+    }
+    if wet {
+        let o = at_share(low, 0.42)
+        k.trace([o, o.go(u, -big * 0.20), o.go(u, -big * 0.40)], ink.wider(2.4))
+        k.at = Place { x: v2(1.0, 0.0), y: v2(0.0, 1.0), o: V2 {} }
+        k.drop(o.go(u, -big * 0.62), big * 0.20, iris)
+    }
+    k.at = home2
+    k.at = home
+}
+
+pub fn Pad.briar(mut k: Pad, path: [V2], wide: f32, hue: V3) {
+    let (l, r) = sides(path, { t => wide * (1.0 - 0.62 * t) })
+    let body = closed(l, r, 2.0)
+    k.claim(body)
+    k.scrub([body.clone()], crayon(hue, fit(wide * 0.9, 3.0, 6.0)).hard(1.0), Rub { turn: 1.0, gap: 0.5, rag: 0.4 })
+    k.sketch(l, crayon(soot(), 3.0).hard(1.0))
+    k.sketch(r, crayon(soot(), 3.0).hard(1.0))
+    let long = length_of(path)
+    let s = k.luck.span(8.0, 20.0)
+    let side: f32 = 1.0
+    while s < long * 0.98 {
+        let t = s / long
+        let w = wide * (1.0 - 0.62 * t)
+        let way = at_share(path, min(t + 0.02, 1.0)).sub(at_share(path, max(t - 0.02, 0.0))).norm()
+        side = if k.luck.often(0.85) { -side } else { side }
+        let v = way.side().mul(side)
+        let o = at_share(path, t).go(v, w * 0.8)
+        let far = fit(w * 2.2, 8.0, 20.0) * k.luck.span(0.85, 1.2)
+        let one: Vec<V2> = [o.go(way, -w * 0.7), o.go(v, far * 0.45).go(way, w * 0.1), o.go(v, far).go(way, far * 0.45), o.go(v, far * 0.3).go(way, w * 0.9), o.go(way, w * 1.1)]
+        k.scrub([one.clone()], crayon(soot(), 3.0).hard(1.0), Rub { turn: 0.4, gap: 0.5, rag: 0.2 })
+        k.trace(smooth(one), pen(soot(), 2.0))
+        s += k.luck.span(15.0, 32.0)
+    }
+}
+
+pub fn Pad.rosace(mut k: Pad, c: V2, r: f32, n: u64, glass: [V3], gone: [u64]) {
+    let home = k.at
+    k.at = Place {}
+    k.claim(circle(c, r * 1.12))
+    let kinds: [u32; 5] = [LATTICE, SCALES, STRIPES, DOTS, PLAIN]
+    for i in 0..n {
+        let a = -PI * 0.5 + f(i) / f(n) * TAU
+        let one = lancet(c, r * 0.32, r * 0.92, a, r * 0.60 * PI / f(n) * 0.86)
+        let missing = false
+        for g in gone { if g == i { missing = true } }
+        if !missing { let hue = glass[i % glass.len()]; k.pattern([one.clone()], Print { kind: kinds[i % 5], ground: hue, figure: if light_of(hue) > 0.3 { oxblood() } else { lemon() }, accent: bone(), size: max(r * 0.13, 7.0), turn: a }) }
+        k.sketch_ring(one, crayon(soot(), 3.0).hard(0.95))
+    }
+    let mid = foil(c, r * 0.26, 6, 0.2)
+    if glass.len() > 1 { k.scrub([mid.clone()], crayon(glass[1], 4.4).hard(0.95), Rub { turn: 0.8, gap: 0.56, rag: 0.8 }) }
+    k.sketch_ring(mid, crayon(soot(), 2.8).hard(0.95))
+    k.sketch_ring(circle(c, r), crayon(soot(), 3.4).hard(0.95))
+    k.sketch_ring(circle(c, r * 1.12), crayon(soot(), 3.2).hard(0.95))
+    for i in 0..n * 2 { let a = (f(i) + 0.5) / f(n * 2) * TAU; k.tick(c.add(aim(a, r * 1.01)), c.add(aim(a + 0.02, r * 1.11)), pen(soot(), 2.0)) }
+    k.at = home
+}

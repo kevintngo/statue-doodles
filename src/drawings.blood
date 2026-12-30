@@ -1,0 +1,16 @@
+namespace doodle
+
+pub fn drawing(name: str, move cut: Cut) -> Pad {
+    match name {
+        "2" => medusa(move cut)
+        "3" => the_dream(move cut)
+        "4" => the_lovers(move cut)
+        "5" => the_drowned(move cut)
+        "6" => the_gate(move cut)
+        "7" => nine_lives(move cut)
+        "8" => out_of_her_head(move cut)
+        "9" => the_burning_church(move cut)
+        "10" => the_bitten_moon(move cut)
+        _ => the_girl(move cut)
+    }
+}

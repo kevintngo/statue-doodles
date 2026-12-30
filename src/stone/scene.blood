@@ -1,0 +1,64 @@
+namespace doodle
+
+pub struct Scene {
+    pub b: Block, pub small: f32, pub faces: Vec<V3>, pub quiet: f32
+    pub at: V2, pub size: V2, pub room: Room
+    pub cloth: Vec<V3>, pub cw: u64, pub ch: u64
+    pub note: str
+    pub sea: f32 = 0.0
+    pub shiny: bool = false
+}
+
+pub fn scene(n: u64, cell: f32, frames: u64) -> Scene needs { std.tasks.Tasks } {
+    match n {
+        2 => gorgon(cell)
+        3 => sleeper(cell, frames)
+        4 => lovers(cell, frames)
+        5 => fallen(cell)
+        1 => praying(cell, frames)
+        6 => lion(cell)
+        7 => cat(cell)
+        8 => doll(cell)
+        9 => kirk(cell)
+        _ => moon_statue(cell)
+    }
+}
+
+fn praying(cell: f32, frames: u64) -> Scene needs { std.tasks.Tasks } {
+    let fig = figure(0.0, cell, frames)
+    let at = standing(TALL)
+    let m = Mesh.new()
+    m.join(fig.m, at, 99)
+    let faces: Vec<V3> = [v3(598.0, 490.0, 140.0)]
+    let b = aged(move m, TALL, faces, 1.0, cell)
+    b.rifts = girl_rifts()
+    let cloth: Vec<V3> = []
+    let cw = (fig.cw - 1) / 4 + 1
+    let ch = (fig.ch - 1) / 4 + 1
+    for j in 0..ch { for i in 0..cw { cloth.push(at.of(fig.cloak[umin(j * 4, fig.ch - 1) * fig.cw + umin(i * 4, fig.cw - 1)])) } }
+    Scene { b, small: TALL, faces, quiet: 0.8, at: v2(230.0, 270.0), size: v2(740.0, 1330.0), room: studio(), cloth, cw, ch, note: "" }
+}
+
+pub fn Scene.seen(sc: Scene, n: u64, w: u64, h: u64, ox: f32, oy: f32, zoom: f32, tries: u64) -> (Photo, Vec<V3>) needs { std.tasks.Tasks } {
+    if sc.shiny {
+        let ph = gaze(sc.b, hall_of(n), w, h, ox, oy, zoom, tries, sc.small)
+        let px = ph.calmed(sc.small)
+        return (ph, px)
+    }
+    let ph = shoot(sc.b, sc.room, w, h, ox, oy, zoom, tries, 0.36, sc.small)
+    let px = develop(ph, sc.small, sc.faces, sc.quiet, sc.sea)
+    (ph, px)
+}
+
+pub fn look_at(n: u64, zoom: f32, tries: u64, more: f32, at: V2, size: V2) -> (Vec<V3>, u64, str) needs { std.tasks.Tasks } {
+    let t0 = std.perf.now_ns()
+    let sc = scene(n, if more > 0.0 { 0.62 } else { 1.1 }, 160)
+    let t1 = std.perf.now_ns()
+    let w = (size.x * zoom).to_u64()
+    let h = (size.y * zoom).to_u64()
+    let (ph, px) = sc.seen(n, w, h, at.x, at.y, zoom, tries)
+    let out: Vec<V3> = []
+    let paper = paper_of(n)
+    for i in 0..px.len() { out.push(paper.lerp(px[i], ph.px[i].a)) }
+    (out, w, "${sc.b.m.tri.len()} triangles; made in ${(t1 - t0) / 1000000}, lit in ${(std.perf.now_ns() - t1) / 1000000} ms. ${sc.note}")
+}

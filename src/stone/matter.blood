@@ -1,0 +1,417 @@
+namespace doodle
+
+@derive(Copy)
+pub struct Pane { pub at: V3, pub u: V3, pub v: V3, pub w: f32, pub h: f32, pub c: V3, pub kind: u32 }
+pub const SOFT: u32 = 0
+pub const LANCET: u32 = 1
+pub const DISC: u32 = 2
+
+pub fn pane(at: V3, w: f32, h: f32, lean: f32, c: V3, kind: u32) -> Pane {
+    let z = at.norm()
+    let down = if abs(z.y) > 0.97 { v3(0.0, 0.0, 1.0) } else { v3(0.0, 1.0, 0.0) }
+    let v = down.go(z, -down.dot(z)).norm()
+    let u = v.cross(z)
+    Pane { at: z, u: u.mul(cos(lean)).go(v, sin(lean)), v: v.mul(cos(lean)).go(u, -sin(lean)), w, h, c, kind }
+}
+
+fn Pane.shape(q: Pane, x: f32, y: f32) -> f32 {
+    if abs(x) >= 1.0 || abs(y) >= 1.0 { return 0.0 }
+    if q.kind == SOFT { return step(1.0, 0.72, abs(x)) * step(1.0, 0.80, abs(y)) * (0.84 - 0.16 * y) }
+    if q.kind == DISC { return step(1.0, 0.90, sqrt(x * x + y * y)) }
+    let k = q.h / q.w
+    let yy = y * k
+    let s = 1.7321 - k
+    let in_ = if yy > s { 1.0 - abs(x) } else { 2.0 - max(v2(x - 1.0, yy - s).len(), v2(x + 1.0, yy - s).len()) }
+    let edge = step(0.0, 0.07, in_)
+    if edge <= 0.0 { return 0.0 }
+    let post = step(0.05, 0.10, abs(x))
+    let floor_ = step(0.05, 0.10, abs(std.f32.fract((yy - s) / 1.35 + 40.5) - 0.5) * 1.35)
+    let a = abs(std.f32.fract((x + yy * 0.8) * 1.5 + 40.0) - 0.5)
+    let b = abs(std.f32.fract((x - yy * 0.8) * 1.5 + 40.0) - 0.5)
+    let lead = 0.45 + 0.55 * step(0.02, 0.08, a) * step(0.02, 0.08, b)
+    edge * post * floor_ * lead * (0.80 - 0.20 * y)
+}
+@inline
+fn Pane.glare(q: Pane, d: V3) -> V3 {
+    let t = d.dot(q.at)
+    if t <= 0.02 { return V3 {} }
+    let x = d.dot(q.u) / (t * q.w)
+    let y = d.dot(q.v) / (t * q.h)
+    if abs(x) >= 1.0 || abs(y) >= 1.0 { return V3 {} }
+    q.c.mul(q.shape(x, y))
+}
+@inline fn Pane.odds(q: Pane, d: V3) -> f32 {
+    let t = max(d.dot(q.at), 0.02)
+    1.0 / (4.0 * q.w * q.h * t * t * t)
+}
+
+pub struct Hall { pub panes: Vec<Pane>, pub high: V3, pub low: V3, pub back: V3, pub pillars: f32 }
+fn Hall.dim(r: Hall, d: V3) -> V3 {
+    let c = r.low.lerp(r.high, 0.5 - 0.5 * d.y)
+    if r.pillars > 0.0 {
+        let turn = std.f32.atan2(d.x, d.z)
+        let gap = abs(std.f32.fract(turn * 1.9 + 100.5) * 2.0 - 1.0)
+        let shaft = step(0.24, 0.36, gap)
+        let arch = step(0.62, 0.40, -d.y + 0.30 * (1.0 - gap))
+        c = c.mul(mix(1.0, 0.22 + 1.05 * shaft * arch, r.pillars))
+    }
+    c.lerp(r.back, step(0.05, -0.70, d.z))
+}
+
+@derive(Copy)
+pub struct Skin {
+    pub c: V3
+    pub n: V3
+    pub metal: f32 = 0.0
+    pub rough: f32 = 0.4
+    pub coat: f32 = 0.0
+    pub polish: f32 = 0.05
+    pub clear: bool = false
+    pub bend: f32 = 1.54
+    pub thin: f32 = 0.0
+    pub glow: V3 = V3 {}
+}
+
+@inline fn mirrored(c: f32, eta: f32) -> f32 {
+    let s2 = eta * eta * (1.0 - c * c)
+    if s2 >= 1.0 { return 1.0 }
+    let t = sqrt(1.0 - s2)
+    let a = (eta * c - t) / (eta * c + t)
+    let b = (c - eta * t) / (c + eta * t)
+    0.5 * (a * a + b * b)
+}
+@inline fn rim(f0: V3, c: f32) -> V3 {
+    let m = 1.0 - sat(c)
+    let k = m * m * m * m * m
+    f0.lerp(v3(1.0, 1.0, 1.0), k)
+}
+@inline fn bell(a2: f32, c: f32) -> f32 { let q = c * c * (a2 - 1.0) + 1.0; a2 / (PI * q * q) }
+@inline fn veil1(a2: f32, c: f32) -> f32 { 2.0 * c / (c + sqrt(a2 + (1.0 - a2) * c * c)) }
+@inline fn veil2(a2: f32, l: f32, v: f32) -> f32 { 2.0 * l * v / max(v * sqrt(a2 + (1.0 - a2) * l * l) + l * sqrt(a2 + (1.0 - a2) * v * v), 0.000001) }
+fn halfway(see: V3, a: f32, u1: f32, u2: f32) -> V3 {
+    let vh = v3(see.x * a, see.y * a, see.z).norm()
+    let flat = vh.x * vh.x + vh.y * vh.y
+    let t1 = if flat > 0.0000001 { v3(-vh.y, vh.x, 0.0).mul(1.0 / sqrt(flat)) } else { v3(1.0, 0.0, 0.0) }
+    let t2 = vh.cross(t1)
+    let r = sqrt(u1)
+    let p1 = r * cos(u2 * TAU)
+    let s = 0.5 * (1.0 + vh.z)
+    let p2 = mix(sqrt(1.0 - p1 * p1), r * sin(u2 * TAU), s)
+    let h = t1.mul(p1).go(t2, p2).go(vh, sqrt(1.0 - p1 * p1 - p2 * p2))
+    v3(h.x * a, h.y * a, max(h.z, 0.0)).norm()
+}
+@inline fn thrown(d: V3, n: V3, g: V3) -> V3 {
+    let r = d.go(n, -2.0 * d.dot(n))
+    if r.dot(g) > 0.002 { r } else { d.go(g, -2.0 * d.dot(g)) }
+}
+
+@inline fn Block.flat(b: Block, hit: Hit) -> V3 {
+    let t = b.m.tri[hit.tri.to_u64()]
+    let a = b.m.p[t.a.to_u64()]
+    b.m.p[t.b.to_u64()].sub(a).cross(b.m.p[t.c.to_u64()].sub(a)).norm()
+}
+
+fn Block.passes(b: Block, p: V3, to: V3, within0: u32, what0: u32, small: f32) -> V3 {
+    let one = v3(1.0, 1.0, 1.0)
+    if !b.clear { return if b.tree.blocked(p, to, 0.02, 9000.0) { V3 {} } else { one } }
+    let k = one
+    let o = p
+    let within = within0
+    let what = what0
+    for _ in 0..18 {
+        let hit = b.tree.meet(o, to, 0.0, 9000.0)
+        if hit.t < 0.0 { return k }
+        if within > 0 {
+            k = k.per(soaked(what, o.mul(1.0 / small), to, hit.t / small))
+            if k.x + k.y + k.z < 0.004 { return V3 {} }
+        }
+        let stuff = b.m.s[b.m.tri[hit.tri.to_u64()].a.to_u64()]
+        if !is_clear(stuff) { return V3 {} }
+        let c = b.flat(hit).dot(to)
+        if c > 0.0 { if within > 0 { within -= 1 } } else { within += 1; what = stuff }
+        if (c > 0.0 && within == 0) || (c <= 0.0 && within == 1) { k = k.mul(1.0 - mirrored(abs(c), 0.65)) }
+        o = o.go(to, hit.t + 0.04)
+    }
+    V3 {}
+}
+
+fn Block.follow(b: Block, hall: Hall, o0: V3, i: u64, turn: V2, mut d: Dice, small: f32, mut met: Grain) -> V3 {
+    let one = v3(1.0, 1.0, 1.0)
+    let o = o0
+    let dir = v3(0.0, 0.0, -1.0)
+    let sum = V3 {}
+    let left = one
+    let free = true
+    let odds: f32 = 0.0
+    let asked: f32 = 1.0
+    let within: u32 = 0
+    let what: u32 = 0
+    let turns: u64 = 0
+    let many = f(hall.panes.len())
+    let e: f32 = 0.03
+    for leg in 0..36 {
+        let hit = b.tree.meet(o, dir, 0.0, 9000.0)
+        if hit.t < 0.0 {
+            if leg == 0 { return V3 {} }
+            let far = hall.dim(dir)
+            if free || odds > 0.0 {
+                for q in hall.panes {
+                    let g = q.glare(dir)
+                    if g.x + g.y + g.z <= 0.0 { continue }
+                    far = far.go(g, if free { 1.0 } else { odds / (odds + q.odds(dir) * asked) })
+                }
+            }
+            let c = left.per(far)
+            sum = sum.add(if turns > 1 { c.mul(min(1.0, 9.0 / max(max(c.x, max(c.y, c.z)), 0.0001))) } else { c })
+            break
+        }
+        let p = o.go(dir, hit.t)
+        if within > 0 {
+            left = left.per(soaked(what, o.mul(1.0 / small), dir, hit.t / small))
+            if left.x + left.y + left.z < 0.006 { break }
+        }
+        let t = b.m.tri[hit.tri.to_u64()]
+        let ia = t.a.to_u64()
+        let ib = t.b.to_u64()
+        let ic = t.c.to_u64()
+        let stuff = b.m.s[ia]
+        let flat = b.flat(hit)
+        let leaving = flat.dot(dir) > 0.0
+        let g = if leaving { flat.mul(-1.0) } else { flat }
+        let clear = is_clear(stuff)
+        if clear && ((!leaving && within > 0) || (leaving && within > 1)) {
+            if leaving { within -= 1 } else { within += 1 }
+            o = p.go(dir, e)
+            continue
+        }
+        let w = 1.0 - hit.u - hit.v
+        let n = b.m.n[ia].mul(w).go(b.m.n[ib], hit.u).go(b.m.n[ic], hit.v).norm()
+        if n.dot(g) < 0.0 { n = n.mul(-1.0) }
+        let wear = if turns < 2 { Wear {}.go(b.m.k[ia], w).go(b.m.k[ib], hit.u).go(b.m.k[ic], hit.v) } else { b.m.k[ia] }
+        let s = skin_at(stuff, p.mul(1.0 / small), n, wear, turns)
+        n = s.n
+        let nv = -n.dot(dir)
+        if nv < 0.02 { n = n.go(dir, -(0.021 - nv)).norm(); nv = max(-n.dot(dir), 0.02) }
+        if leg == 0 { met = Grain { p, n, a: 1.0, stuff, e: s.c, nook: if stuff == CRYSTAL || stuff == SLIVER { 1.0 } else { 0.0 }, ..met } }
+        let pick = if turns == 0 { own_share(turn.x + f(i) * 0.6180340) } else { d.roll() }
+        if s.glow.x + s.glow.y + s.glow.z > 0.0 { sum = sum.add(left.per(s.glow)); if s.c.x <= 0.0 { break } }
+        if clear {
+            let eta = if leaving { s.bend } else { 1.0 / s.bend }
+            let back = mirrored(nv, eta)
+            let chance = if back >= 1.0 { 1.0 } else if turns == 0 { 0.25 } else { min(max(back, 0.05), 0.95) }
+            if pick < chance {
+                left = left.mul(back / chance)
+                dir = thrown(dir, n, g)
+                o = p.go(g, e)
+            } else {
+                left = left.mul((1.0 - back) / (1.0 - chance))
+                let k = sqrt(1.0 - eta * eta * (1.0 - nv * nv))
+                let r = dir.mul(eta).go(n, eta * nv - k).norm()
+                dir = if r.dot(g) < -0.002 { r } else { dir }
+                o = p.go(g, -e)
+                if leaving { within = 0 } else { within = 1; what = stuff }
+            }
+            if !free { odds = 0.0 }
+            turns += 1
+            if turns > 5 {
+                let q = min(max(left.x, max(left.y, left.z)), 0.95)
+                if d.roll() > q { break }
+                left = left.mul(1.0 / max(q, 0.001))
+            }
+            continue
+        }
+        let see = dir.mul(-1.0)
+        let shiny = pick < s.metal
+        let f0 = s.c
+        let rough = s.rough
+        let k: f32 = 1.0
+        if !shiny {
+            let f1 = s.coat * (0.045 + 0.955 * power(1.0 - nv, 5.0))
+            let chance: f32 = if s.coat <= 0.0 { 0.0 } else if turns == 0 { 0.4 } else { min(max(f1 / (f1 + 0.4), 0.06), 0.9) }
+            let q = if s.metal < 1.0 { (pick - s.metal) / (1.0 - s.metal) } else { 1.0 }
+            if turns == 0 && q >= chance { met.nook = 1.0 }
+            if q < chance { shiny = true; f0 = v3(0.045, 0.045, 0.045).mul(s.coat); rough = s.polish; k = 1.0 / chance } else { k = (1.0 - f1) / (1.0 - chance) }
+        }
+        if turns > 5 { break }
+        left = left.mul(k)
+        o = p.go(g, e)
+        if shiny && rough < 0.07 {
+            left = left.per(rim(f0, nv))
+            dir = thrown(dir, n, g)
+            if !free { odds = 0.0 }
+            turns += 1
+            continue
+        }
+        let from = if turns == 0 { 0 } else { d.pick(hall.panes.len()) }
+        let to_ = if turns == 0 { hall.panes.len() } else { from + 1 }
+        asked = if turns == 0 { 1.0 } else { 1.0 / many }
+        let a = rough * rough
+        let a2 = a * a
+        if !shiny {
+            left = left.per(s.c)
+            if s.thin > 0.0 && d.roll() < s.thin { g = g.mul(-1.0); n = n.mul(-1.0); o = p.go(g, e + 1.6 * small) }
+        }
+        for j in from..to_ {
+            let q = hall.panes[j]
+            let r1 = if turns == 0 { own_share(turn.x + f(i) * 0.7548777 + f(j) * 0.37) } else { d.roll() }
+            let r2 = if turns == 0 { own_share(turn.y + f(i) * 0.5698403 + f(j) * 0.61) } else { d.roll() }
+            let x = r1 * 2.0 - 1.0
+            let y = r2 * 2.0 - 1.0
+            let lit = q.shape(x, y)
+            if lit <= 0.0 { continue }
+            let to = q.at.go(q.u, x * q.w).go(q.v, y * q.h).norm()
+            let nl = n.dot(to)
+            if nl <= 0.0 || g.dot(to) <= 0.0 { continue }
+            let pl = q.odds(to) * asked
+            let give = V3 {}
+            if shiny {
+                let h = to.add(see).norm()
+                let nh = max(n.dot(h), 0.0)
+                let bb = bell(a2, nh)
+                let pb = bb * veil1(a2, nv) / (4.0 * nv)
+                give = rim(f0, see.dot(h)).mul(bb * veil2(a2, nl, nv) / (4.0 * nv) / (pl + pb))
+            } else { give = one.mul(nl / PI / (pl + nl / PI)) }
+            if max(give.x, max(give.y, give.z)) * lit * q.c.x < 0.0004 { continue }
+            let open = b.passes(o, to, within, what, small)
+            let c = left.per(give).per(q.c).per(open).mul(lit)
+            sum = sum.add(if turns > 0 { c.mul(min(1.0, 9.0 / max(max(c.x, max(c.y, c.z)), 0.0001))) } else { c })
+        }
+        free = false
+        if shiny {
+            let (t1, t2) = basis(n)
+            let v_ = v3(see.dot(t1), see.dot(t2), nv)
+            let h_ = halfway(v_, a, d.roll(), d.roll())
+            let h = t1.mul(h_.x).go(t2, h_.y).go(n, h_.z)
+            let vh = see.dot(h)
+            let to = h.mul(2.0 * vh).sub(see)
+            let nl = n.dot(to)
+            if nl <= 0.001 || to.dot(g) <= 0.001 { break }
+            left = left.per(rim(f0, vh)).mul(veil2(a2, nl, nv) / max(veil1(a2, nv), 0.0001))
+            odds = bell(a2, max(h_.z, 0.0)) * veil1(a2, nv) / (4.0 * nv)
+            dir = to
+        } else {
+            let to = spread(n, d.roll(), d.roll())
+            if to.dot(g) <= 0.001 { break }
+            odds = max(n.dot(to), 0.0001) / PI
+            dir = to
+        }
+        turns += 1
+        if turns > 2 {
+            let q = min(max(left.x, max(left.y, left.z)), 0.95)
+            if d.roll() > q { break }
+            left = left.mul(1.0 / max(q, 0.001))
+        }
+    }
+    sum
+}
+
+pub fn gaze(b: Block, hall: Hall, w: u64, h: u64, ox: f32, oy: f32, zoom: f32, tries: u64, small: f32) -> Photo needs { std.tasks.Tasks } {
+    let px = Vec.filled<Grain>(w * h, Grain {})
+    std.tasks.par_for_chunks_mut(mut px, w, { y, mut row =>
+        for x in 0..w {
+            let d = dice(hash2(x.to_u32() + 11, y.to_u32() + 5))
+            let turn = v2(d.roll(), d.roll())
+            let at = Grain {}
+            let sum = V3 {}
+            let shine = V3 {}
+            let base = V3 {}
+            let near: f32 = -1.0e9
+            let hits: f32 = 0.0
+            for i in 0..tries {
+                if i == 4 && hits == 0.0 && y > 0 && x > 0 && x + 1 < w && tries > 8 && b.missed(ox, oy, zoom, x, y) { break }
+                let sx = ox + (f(x) + own_share(turn.x + f(i) * 0.8191725)) / zoom
+                let sy = oy + (f(y) + own_share(turn.y + f(i) * 0.6710436)) / zoom
+                let one = Grain {}
+                let c = b.follow(hall, v3(sx, sy, 2400.0), i, turn, mut d, small, mut one)
+                if one.a <= 0.0 { continue }
+                hits += 1.0
+                if one.nook > 0.0 { sum = sum.add(c) } else { shine = shine.add(c) }
+                base = base.add(one.e)
+                at.p = at.p.add(one.p)
+                at.n = at.n.add(one.n)
+                if one.p.z > near { near = one.p.z; at.stuff = one.stuff }
+            }
+            if hits > 0.0 {
+                let k = 1.0 / hits
+                row[x] = Grain { e: sum.mul(k), g: shine.mul(k), k: Wear { dirt: base.x * k, tear: base.y * k, flow: base.z * k }, p: at.p.mul(k), n: at.n.norm(), a: hits / f(tries), stuff: at.stuff }
+            }
+        }
+    })
+    Photo { w, h, ox, oy, zoom, px }
+}
+fn Block.missed(b: Block, ox: f32, oy: f32, zoom: f32, x: u64, y: u64) -> bool {
+    for q in 0..4 {
+        let sx = ox + (f(x) + (if q & 1 == 0 { -0.2 } else { 1.2 })) / zoom
+        let sy = oy + (f(y) + (if q & 2 == 0 { -0.2 } else { 1.2 })) / zoom
+        if b.tree.meet(v3(sx, sy, 2400.0), v3(0.0, 0.0, -1.0), 0.0, 9000.0).t >= 0.0 { return false }
+    }
+    true
+}
+
+fn Photo.evened(ph: Photo, small: f32, reach: f32) -> Vec<V3> needs { std.tasks.Tasks } {
+    let part = Vec.filled<V3>(ph.px.len(), V3 {})
+    std.tasks.par_for_chunks_mut(mut part, ph.w, { y, mut row =>
+        for x in 0..ph.w {
+            let q = ph.px[y * ph.w + x]
+            if q.a > 0.0 { row[x] = v3(q.e.x / max(q.k.dirt, 0.02), q.e.y / max(q.k.tear, 0.02), q.e.z / max(q.k.flow, 0.02)) }
+        }
+    })
+    let far = max(reach * small * ph.zoom / 2.75, 1.5)
+    for pass in 0..2 {
+        let from = part
+        let out = Vec.filled<V3>(ph.px.len(), V3 {})
+        std.tasks.par_for_chunks_mut(mut out, ph.w, { y, mut row =>
+            for x in 0..ph.w {
+                let me = ph.px[y * ph.w + x]
+                if me.a <= 0.0 { continue }
+                let mine = from[y * ph.w + x]
+                let sum = mine
+                let all: f32 = 1.0
+                let spin_at = unit(hash2(x.to_u32() + 31 + pass.to_u32(), y.to_u32() + 17)) * TAU
+                for i in 0..22 {
+                    let q = aim(spin_at + f(i) * 2.399963, far * sqrt((f(i) + 0.5) / 22.0))
+                    let sx = f(x) + q.x + 0.5
+                    let sy = f(y) + q.y + 0.5
+                    if sx < 0.0 || sy < 0.0 || sx >= f(ph.w) || sy >= f(ph.h) { continue }
+                    let at = sy.to_u64() * ph.w + sx.to_u64()
+                    let it = ph.px[at]
+                    if it.a <= 0.0 || it.stuff != me.stuff { continue }
+                    let k = max(it.n.dot(me.n), 0.0)
+                    let k8 = k * k * k * k * k * k * k * k
+                    let off = abs(it.p.sub(me.p).dot(me.n)) / small
+                    let w = k8 * k8 * std.f32.exp(-off * 1.6)
+                    sum = sum.go(from[at], w)
+                    all += w
+                }
+                row[x] = sum.mul(1.0 / all)
+            }
+        })
+        part = move out
+    }
+    part
+}
+pub fn Photo.calmed(ph: Photo, small: f32) -> Vec<V3> needs { std.tasks.Tasks } {
+    let even = ph.evened(small, 2.6)
+    let out = Vec.filled<V3>(ph.px.len(), V3 {})
+    std.tasks.par_for_chunks_mut(mut out, ph.w, { y, mut row =>
+        for x in 0..ph.w {
+            let me = ph.px[y * ph.w + x]
+            if me.a <= 0.0 { continue }
+            let five = [0.0f32, 0.0, 0.0, 0.0]
+            for j in 0..3 { for i in 0..3 {
+                if i == 1 && j == 1 { continue }
+                let sx = x + i
+                let sy = y + j
+                if sx < 1 || sy < 1 || sx >= ph.w + 1 || sy >= ph.h + 1 { continue }
+                let c = ph.px[(sy - 1) * ph.w + sx - 1].g
+                let v = c.x + c.y + c.z
+                for q in 0..4 { if v > five[q] { let old = five[q]; five[q] = v; v = old } }
+            } }
+            let top = five[2] * 1.3 + 0.04
+            let v = me.g.x + me.g.y + me.g.z
+            let e = even[y * ph.w + x]
+            row[x] = tone((if v > top { me.g.mul(top / v) } else { me.g }).add(v3(e.x * me.k.dirt, e.y * me.k.tear, e.z * me.k.flow)))
+        }
+    })
+    out
+}

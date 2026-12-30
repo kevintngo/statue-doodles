@@ -1,0 +1,44 @@
+namespace doodle
+
+fn head_mesh(open: f32, cell: f32) -> Mesh needs { std.tasks.Tasks } {
+    let s = Shape { kind: 0, head: Head.new(open), hair: bald(), lumps: [] }
+    let m = carve(s, v3(-78.0, -124.0, -178.0), v3(78.0, 94.0, 16.0), cell)
+    m.k = Vec.filled<Wear>(m.p.len(), Wear {})
+    for i in 0..m.p.len() { m.k[i].dirt = s.head.dirt(m.p[i]) }
+    m
+}
+
+pub fn develop(ph: Photo, small: f32, faces: [V3], quiet: f32, sea: f32) -> Vec<V3> needs { std.tasks.Tasks } {
+    let veins = Vec.filled<Vein>(ph.px.len(), Vein { c: v3(1.0, 1.0, 1.0), dull: 0.0 })
+    std.tasks.par_for_chunks_mut(mut veins, 2048, { b, mut run =>
+        for i in 0..run.len() {
+            let q = ph.px[b * 2048 + i]
+            if q.a <= 0.0 { continue }
+            let calm = step(1.0, 0.55, from_face(faces, q.p.x, q.p.y)) * (if q.stuff == 0 { 1.0 } else { 0.4 }) * quiet
+            let v = marble(q.p.mul(1.0 / small).add(v3(311.0, 40.0, 77.0)), calm)
+            run[i] = stained(v, q, q.p.mul(1.0 / small), calm, sea)
+        }
+    })
+    let going_in = Vec.filled<V3>(ph.px.len(), V3 {})
+    std.tasks.par_for_chunks_mut(mut going_in, 4096, { b, mut run =>
+        for i in 0..run.len() { let c = veins[b * 4096 + i].c; let k = 0.34 * (1.0 - 0.8 * sat(ph.px[b * 4096 + i].k.chip)); run[i] = v3(power(max(c.x, 0.0001), k), power(max(c.y, 0.0001), k), power(max(c.z, 0.0001), k)) }
+    })
+    let e = ph.sink(going_in, v3(3.3, 2.35, 1.65).mul(small), 80)
+    let near_ = ph.sink(going_in, v3(0.50, 0.42, 0.34).mul(small), 24)
+    let out = Vec.filled<V3>(ph.px.len(), V3 {})
+    std.tasks.par_for_chunks_mut(mut out, 4096, { b, mut run =>
+        for i in 0..run.len() {
+            let at = b * 4096 + i
+            let q = ph.px[at]
+            if q.a <= 0.0 { continue }
+            let c = veins[at].c
+            let k = 1.0 - 0.34 * (1.0 - 0.8 * sat(q.k.chip))
+            let going_out = v3(power(max(c.x, 0.0001), k), power(max(c.y, 0.0001), k), power(max(c.z, 0.0001), k))
+            let light = e[at].lerp(near_[at], min(0.34 + 0.40 * veins[at].dull + 0.44 * sat(q.k.chip), 1.0))
+            run[i] = tone(light.per(going_out).mul(0.285).add(q.g.mul(1.15 * (1.0 - 0.85 * veins[at].dull))))
+        }
+    })
+    out
+}
+pub fn tone(c: V3) -> V3 { v3(roll(c.x), roll(c.y), roll(c.z)) }
+fn roll(x: f32) -> f32 { if x < 0.55 { x } else { 0.55 + 0.45 * (1.0 - std.f32.exp(-(x - 0.55) / 0.45)) } }

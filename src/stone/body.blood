@@ -1,0 +1,103 @@
+namespace doodle
+
+pub const RISE: f32 = 9.0
+
+pub fn neck_of(at: Frame, strong: f32) -> Vec<Lump> {
+    let b: Vec<Lump> = [
+        limb(at.of(v3(0.0, 2.0, -114.0)), 25.5 * strong, v3(0.0, 140.0 - RISE, -111.0), 24.5 * strong, 0.0)
+        limb(at.of(v3(0.0, 30.0, -80.0)), 20.5 * strong, v3(0.0, 146.0 - RISE, -99.0), 21.5 * strong, 18.0)
+    ]
+    for side in 0..2 {
+        let m: f32 = if side == 0 { -1.0 } else { 1.0 }
+        b.push(limb(at.of(v3(29.0 * m, 22.0, -104.0)), 7.0, v3(9.5 * m, 147.0 - RISE, -83.0), 4.6, 17.0))
+    }
+    b
+}
+
+pub fn torso(at: Frame, strong: f32) -> Vec<Lump> {
+    let b: Vec<Lump> = []
+    for side in 0..2 {
+        let m: f32 = if side == 0 { -1.0 } else { 1.0 }
+        b.push(limb(v3(10.0 * m, 124.0, -114.0), 18.0, v3(76.0 * m, 168.0, -108.0), 16.0, if side == 0 { 0.0 } else { 28.0 }))
+        b.push(ball(v3(89.0 * m, 184.0, -104.0), v3(22.0, 29.0, 24.0), 20.0))
+        b.push(limb(v3(10.0 * m, 159.0, -75.0), 3.6, v3(74.0 * m, 158.0, -90.0), 4.4, 12.0))
+    }
+    b.push(ball(v3(0.0, 234.0, -106.0), v3(72.0, 92.0, 44.0), 26.0))
+    for side in 0..2 {
+        let m: f32 = if side == 0 { -1.0 } else { 1.0 }
+        b.push(ball(v3(30.0 * m, 246.0, -78.0), v3(29.0, 30.0, 25.0), 18.0))
+    }
+    b.push(ball(v3(0.0, 336.0, -106.0), v3(49.0, 72.0, 35.0), 32.0))
+    b.push(ball(v3(4.0, 436.0, -108.0), v3(75.0, 76.0, 52.0), 36.0))
+    b.push(limb(v3(38.0, 446.0, -108.0), 44.0, v3(34.0, 700.0, -106.0), 29.0, 28.0))
+    b.push(limb(v3(-36.0, 446.0, -102.0), 44.0, v3(-46.0, 672.0, -70.0), 31.0, 28.0))
+    b.push(limb(v3(34.0, 700.0, -106.0), 29.0, v3(30.0, 1010.0, -112.0), 18.0, 20.0))
+    b.push(limb(v3(-46.0, 672.0, -70.0), 31.0, v3(-54.0, 990.0, -124.0), 18.0, 20.0))
+    for q in mut b {
+        q.a.y -= RISE
+        if q.kind == LIMB { q.b.y -= RISE }
+    }
+    let neck = neck_of(at, strong)
+    neck[0].soft = 26.0
+    for one in neck { b.push(one) }
+    b
+}
+
+@derive(Copy)
+pub struct Arm { pub top: V3, pub elbow: V3, pub wrist: V3, pub way: V3, pub palm: V3 }
+pub fn arms() -> (Arm, Arm) {
+    let right = Arm { top: v3(-92.0, 186.0 - RISE, -104.0), elbow: v3(-112.0, 326.0 - RISE, -76.0), wrist: v3(-34.0, 282.0 - RISE, -12.0), way: v3(0.88, -0.47, -0.02), palm: v3(0.10, -0.10, -1.0) }
+    let left = Arm { top: v3(92.0, 186.0 - RISE, -104.0), elbow: v3(112.0, 322.0 - RISE, -80.0), wrist: v3(38.0, 272.0 - RISE, -32.0), way: v3(-0.88, -0.48, -0.04), palm: v3(-0.12, -0.10, -1.0) }
+    (right, left)
+}
+pub fn Arm.lumps(a: Arm, more: f32) -> Vec<Lump> {
+    [limb(a.top, 20.0 + more, a.elbow, 16.5 + more, 10.0), limb(a.elbow, 16.5 + more, a.wrist, 11.0 + more, 8.0), limb(a.wrist, 11.0 + more, a.wrist.go(a.way.norm(), 92.0), 9.0 + more, 6.0)]
+}
+
+pub fn Arm.hand_at(a: Arm, size: f32) -> Frame {
+    let on = a.way.norm()
+    let palm = a.palm.go(on, -a.palm.dot(on)).norm()
+    let thumb = on.cross(palm)
+    if thumb.y > 0.0 { thumb = thumb.mul(-1.0) }
+    Frame { x: thumb.mul(-1.0), y: on.mul(-1.0), z: palm, o: a.wrist, size }
+}
+
+pub fn soft_hand(lift: f32) -> Vec<Lump> {
+    let h: Vec<Lump> = []
+    h.push(limb(v3(0.0, 0.16, 0.02), 0.180, v3(0.0, -0.05, 0.0), 0.172, 0.0))
+    let foot = [v3(-0.268, -0.86, -0.020), v3(-0.090, -0.94, -0.040), v3(0.088, -0.905, -0.032), v3(0.250, -0.80, -0.004)]
+    let size = [0.93f32, 1.04, 0.97, 0.77]
+    h.push(ball(v3(-0.005, -0.44, 0.015), v3(0.310, 0.50, 0.122), 0.16))
+    h.push(ball(v3(-0.17, -0.30, 0.09), v3(0.15, 0.28, 0.11), 0.14))
+    for i in 0..4 { h.push(limb(v3(foot[i].x * 0.42, -0.10, -0.010), 0.084, foot[i], 0.098, 0.12)) }
+    let hold = [Bent { out: -0.105, a: 0.06 - lift, b: 0.17, c: 0.10 }, Bent { out: -0.012, a: 0.13 - lift, b: 0.21, c: 0.13 }, Bent { out: 0.022, a: 0.17 - lift, b: 0.24, c: 0.14 }, Bent { out: 0.135, a: 0.10 - lift, b: 0.22, c: 0.12 }]
+    for i in 0..4 { slim_finger(mut h, foot[i], hold[i], 0.50 * size[i], 0.097 * (0.80 + 0.20 * size[i])) }
+    let thumb = curve3([v3(-0.13, -0.10, 0.07), v3(-0.300, -0.42, 0.10), v3(-0.415, -0.76, 0.075), v3(-0.435, -1.06, 0.035)], 3)
+    let thick = [0.130f32, 0.126, 0.120, 0.112, 0.106, 0.102, 0.099, 0.096, 0.087, 0.066]
+    for i in 0..thumb.len() - 1 { h.push(limb(thumb[i], thick[i], thumb[i + 1], thick[i + 1], if i < 3 { 0.10 } else { 0.006 })) }
+    h
+}
+fn slim_finger(mut h: Vec<Lump>, foot: V3, q: Bent, long: f32, r: f32) {
+    let line: Vec<V3> = [foot]
+    let by: f32 = 0.0
+    let parts = [1.0f32, 0.66, 0.50]
+    let turn = [q.a, q.b, q.c]
+    let at = foot
+    for i in 0..3 {
+        by += turn[i]
+        at = at.go(v3(sin(q.out) * cos(by), -cos(q.out) * cos(by), sin(by)), long * parts[i])
+        line.push(at)
+    }
+    let smooth_ = curve3(line, 4)
+    let n = smooth_.len()
+    for i in 0..n - 1 {
+        h.push(limb(smooth_[i], finger_thick(f(i) / f(n - 1), r), smooth_[i + 1], finger_thick(f(i + 1) / f(n - 1), r), if i < 2 { 0.055 } else { 0.004 }))
+    }
+}
+fn finger_thick(t: f32, r: f32) -> f32 { r * (mix(1.02, 0.74, power(t, 1.25)) + 0.035 * std.f32.exp(-power((t - 0.42) / 0.09, 2.0)) + 0.03 * std.f32.exp(-power((t - 0.74) / 0.08, 2.0))) }
+pub fn hand_mesh(cell: f32, lift: f32) -> Mesh needs { std.tasks.Tasks } {
+    carve(Shape { kind: 1, head: Head.none(), hair: bald(), lumps: soft_hand(lift) }, v3(-0.86, -2.25, -0.40), v3(0.62, 0.42, 0.60), cell)
+}
+
+@derive(Copy)
+pub struct Bent { pub out: f32, pub a: f32, pub b: f32, pub c: f32 }

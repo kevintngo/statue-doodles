@@ -1,0 +1,98 @@
+namespace doodle
+
+fn shoulders(wide: f32, at: Frame) -> Vec<Lump> {
+    let b = torso(at, mix(0.88, 0.96, step(1.0, 1.1, wide)))
+    for q in mut b {
+        if q.a.y < 300.0 && abs(q.a.x) > 40.0 { q.a.x *= wide }
+        if q.kind == LIMB && q.b.y < 300.0 && abs(q.b.x) > 40.0 { q.b.x *= wide }
+    }
+    for side in 0..2 {
+        let s: f32 = if side == 0 { -1.0 } else { 1.0 }
+        b.push(limb(v3(8.0 * s, 104.0, -114.0), 17.0, v3(72.0 * wide * s, 160.0, -108.0), 15.0, 26.0))
+    }
+    b
+}
+
+fn mantle(seed: u32, wide: f32, gap: f32, full: f32) -> Weave {
+    let w: u64 = 440
+    let h: u64 = 150
+    let down: f32 = 4.2
+    let start: Vec<V3> = []
+    let across: Vec<f32> = []
+    let holds: Vec<Hold> = []
+    for j in 0..h {
+        let s = f(j) * down
+        let girth = 560.0 * wide + full * s
+        across.push(girth / f(w - 1))
+        let r = girth / (TAU - 2.0 * gap)
+        for i in 0..w {
+            let a = gap + f(i) / f(w - 1) * (TAU - 2.0 * gap)
+            start.push(v3(sin(a) * r, 100.0 + s * 0.96, -104.0 + cos(a) * r))
+        }
+    }
+    for i in 0..w {
+        let a = gap + f(i) / f(w - 1) * (TAU - 2.0 * gap)
+        let c = cos(a)
+        let q = a * 10.0 + 2.2 * noise1(a * 2.4, seed)
+        let r = 1.0 + 0.09 * sin(q) * (1.0 + 0.5 * noise1(a * 5.0, seed + 1))
+        let y = 118.0 - RISE + 34.0 * power(max(c, 0.0), 1.3) + 4.0 * max(-c, 0.0)
+        holds.push(Hold { at: i, to: v3(sin(a) * 50.0 * r * mix(1.0, wide, 0.5), y, -104.0 + c * 44.0 * r) })
+    }
+    Weave { w, h, closed: false, start, across, down, holds, stiff: 90.0, rough: 0.55, thick: 3.0 }
+}
+
+fn wrapped(at: Frame, move hair: Hair, open: f32, wide: f32, cell: f32, frames: u64, seed: u32, full: f32) -> Mesh needs { std.tasks.Tasks } {
+    let m = Mesh.new()
+    let own = frame(V3 {}, 1.0, 0.0, 0.0, 0.0)
+    m.join(head_mesh(open, cell * 0.8), at, 0)
+    m.join(carved_hair(move hair, at, cell), own, 1)
+    let body = shoulders(wide, at)
+    m.join(dressed(carve(Shape { kind: 3, head: Head.none(), hair: bald(), lumps: body.clone() }, v3(-150.0, -34.0, -176.0), v3(150.0, 380.0, -30.0), cell * 1.1)), own, 99)
+    let all = body.clone()
+    for side in 0..2 {
+        let s: f32 = if side == 0 { -1.0 } else { 1.0 }
+        all.push(limb(v3(92.0 * wide * s, 180.0, -104.0), 27.0, v3(104.0 * wide * s, 322.0, -84.0), 24.0, 12.0))
+        all.push(limb(v3(104.0 * wide * s, 322.0, -84.0), 24.0, v3(40.0 * s, 300.0, -22.0), 17.0, 12.0))
+    }
+    all.push(limb(v3(0.0, 420.0, -106.0), 60.0, v3(0.0, 820.0, -106.0), 176.0, 30.0))
+    let none: Vec<f32> = []
+    let cloak = mantle(seed, mix(1.0, wide, 0.7), 0.16, full)
+    let hung = cloak.fall(field_of(all, none), 0.0, frames, 10)
+    let times: u64 = if cell > 1.0 { 1 } else { 2 }
+    let (p, w, h) = finer(eased(hung, cloak.w, cloak.h, false, 8), cloak.w, cloak.h, false, times)
+    m.join(slab(p, w, h, false, 4.0, 2.7), own, 4)
+    let ring: Vec<V3> = []
+    for i in 0..81 {
+        let a = 0.14 + f(i) / 80.0 * (TAU - 0.28)
+        let c = cos(a)
+        ring.push(v3(sin(a) * 51.0 * mix(1.0, wide, 0.5), 116.5 - RISE + 34.0 * power(max(c, 0.0), 1.3) + 4.0 * max(-c, 0.0), -104.0 + c * 45.5))
+    }
+    let trim = Mesh.new()
+    trim.cord(ring, 4.4)
+    m.join(trim, own, 4)
+    let a = ring[0]
+    let z = ring[80]
+    let clasp: Vec<Lump> = [ball(a, v3(6.6, 6.6, 6.0), 0.0), ball(z, v3(6.6, 6.6, 6.0), 1.0), limb(a.go(v3(0.0, 0.0, 1.0), 4.0), 2.2, z.go(v3(0.0, 0.0, 1.0), 4.0), 2.2, 1.5)]
+    m.join(carve(Shape { kind: 1, head: Head.none(), hair: bald(), lumps: clasp }, v3(-30.0, a.y - 14.0, a.z - 14.0), v3(30.0, a.y + 14.0, a.z + 18.0), 0.6), own, 4)
+    m
+}
+
+fn lovers(cell: f32, frames: u64) -> Scene needs { std.tasks.Tasks } {
+    let k: f32 = 1.66
+    let m = Mesh.new()
+    let his = poised(0.0, 0.30, -0.04)
+    let hers = poised(0.0, -0.02, 0.03)
+    let he = wrapped(his, hair_short(his), 0.0, 1.16, cell, frames, 1601, 2.5)
+    let she = wrapped(hers, hair_shape(hers), 0.0, 0.96, cell, frames, 1611, 2.7)
+    m.join(he, frame(v3(557.0, 566.0, 0.0), k * 1.04, 1.02, -0.05, 0.045), 99)
+    m.join(she, frame(v3(668.0, 640.0, 0.0), k * 0.98, -1.06, -0.05, -0.045), 99)
+    let faces: Vec<V3> = [v3(520.0, 580.0, 120.0), v3(690.0, 650.0, 120.0)]
+    let b = aged(move m, k, faces, 1.0, cell)
+    b.rifts = [
+        Rift { at: v3(262.0, 740.0, 0.0), n: v3(0.42, 0.88, 0.22).norm(), far: 130.0, wide: 0.75, seed: 1621 }
+        Rift { at: v3(520.0, 640.0, 0.0), n: v3(-0.60, 0.76, 0.24).norm(), far: 110.0, wide: 0.66, seed: 1631 }
+        Rift { at: v3(222.0, 292.0, 0.0), n: v3(0.88, 0.40, 0.26).norm(), far: 60.0, wide: 0.42, seed: 1641 }
+        Rift { at: v3(560.0, 880.0, 0.0), n: v3(0.30, 0.93, 0.20).norm(), far: 120.0, wide: 0.70, seed: 1651 }
+    ]
+    Scene { b, small: k, faces, quiet: 0.9, at: v2(60.0, 260.0), size: v2(1080.0, 1340.0), room: studio(), cloth: [], cw: 0, ch: 0, note: "" }
+}

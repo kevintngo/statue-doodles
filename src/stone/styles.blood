@@ -1,0 +1,61 @@
+namespace doodle
+
+pub fn hair_short(at: Frame) -> Hair {
+    let k: Vec<Lock> = []
+    let seed: u32 = 131
+    for q in [
+        (0.22f32, 0.02f32, -8.0f32, 12.0f32, 9.4f32), (-0.10, -0.34, -14.0, 12.6, 9.0), (0.50, 0.30, -2.0, 12.4, 8.6)
+        (-0.42, -0.72, -2.0, 12.6, 8.4), (0.76, 0.66, 10.0, 12.4, 8.2), (-0.72, -0.98, 14.0, 12.4, 8.0), (0.06, 0.20, 0.0, 6.0, 11.6)
+    ] {
+        let line: Vec<V3> = [cap(q.0 * 0.3 - 0.2, 0.98, q.4 + 1.0), cap(q.0 * 0.62 - 0.08, 0.70, q.4 + 5.0), cap(q.0 * 0.9, 0.42, q.4 + 5.4), cap(q.0, 0.18, q.4 + 3.6)]
+        for i in 1..5 {
+            let t = f(i) / 4.0
+            let a = mix(q.0, q.1, power(t, 1.2))
+            let o = q.4 + 2.4 - 4.4 * t * t
+            line.push(v3(sin(a) * (69.5 + o), mix(-50.0, q.2 - 8.0, t), -86.0 + cos(a) * (86.0 + o) * (1.0 - 0.012 * t)))
+        }
+        k.push(lock(at, line, q.3, min(6.4, q.3 * 0.62), 0.48, 1.0, 0.0, seed))
+        seed += 1
+    }
+    for side in 0..2 {
+        let s: f32 = if side == 0 { -1.0 } else { 1.0 }
+        for q in [(1.04f32, 1.02f32, 14.0f32, 10.0f32), (1.30, 1.40, 20.0, 13.0), (1.62, 1.74, 34.0, 16.0), (1.96, 2.06, 50.0, 17.0), (2.34, 2.40, 60.0, 18.0), (2.78, 2.78, 64.0, 18.0)] {
+            let a = q.0 * s
+            let b = q.1 * s
+            k.push(lock(at, [
+                cap(a * 0.5 - 0.15, 0.94, 6.0), cap(a * 0.82, 0.62, 9.5), cap(a, 0.30, 10.0), v3(sin(a) * 80.0, -22.0, -88.0 + cos(a) * 92.0)
+                v3(sin(b) * 77.0, mix(-22.0, q.2, 0.55), -89.0 + cos(b) * 86.0), v3(sin(b * 1.03) * 66.0, q.2, -92.0 + cos(b * 1.03) * 72.0)
+            ], q.3, 7.6, 0.50, 1.0, 0.0, seed))
+            seed += 1
+        }
+        for q in [(0.92f32, 0.0f32, 13.0f32), (1.50, 10.0, 16.0), (2.10, 22.0, 18.0), (2.72, 30.0, 18.0)] {
+            let a = q.0 * s
+            k.push(lock(at, [
+                cap(a * 0.4 - 0.2, 0.99, 7.0), cap(a * 0.78, 0.72, 13.0), cap(a, 0.42, 14.5), v3(sin(a) * 83.0, -40.0, -88.0 + cos(a) * 96.0), v3(sin(a * 1.05) * 80.0, q.1, -88.0 + cos(a * 1.05) * 90.0)
+            ], q.2, 7.0, 0.52, 1.0, 0.0, seed))
+            seed += 1
+        }
+    }
+    Hair { locks: k, at }
+}
+
+pub fn carved_hair(move hair: Hair, at: Frame, cell: f32) -> Mesh needs { std.tasks.Tasks } {
+    let (a, b) = hair_box(hair, at)
+    carve(Shape { kind: 2, head: Head.none(), hair, lumps: [] }, a, b, cell)
+}
+pub fn hair_box(hair: Hair, at: Frame) -> (V3, V3) {
+    let lo = v3(-92.0, -142.0, -200.0)
+    let hi = v3(92.0, 30.0, 26.0)
+    let a = v3(1.0e9, 1.0e9, 1.0e9)
+    let b = v3(-1.0e9, -1.0e9, -1.0e9)
+    for l in hair.locks {
+        a = v3(min(a.x, l.lo.x), min(a.y, l.lo.y), min(a.z, l.lo.z))
+        b = v3(max(b.x, l.hi.x), max(b.y, l.hi.y), max(b.z, l.hi.z))
+    }
+    for q in 0..8 {
+        let c = at.of(v3(if q & 1 == 0 { lo.x } else { hi.x }, if q & 2 == 0 { lo.y } else { hi.y }, if q & 4 == 0 { lo.z } else { hi.z }))
+        a = v3(min(a.x, c.x), min(a.y, c.y), min(a.z, c.z))
+        b = v3(max(b.x, c.x), max(b.y, c.y), max(b.z, c.z))
+    }
+    (a, b)
+}

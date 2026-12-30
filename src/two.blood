@@ -1,0 +1,169 @@
+namespace doodle
+
+fn deep_teal() -> V3 { paint(22.0, 76.0, 84.0) }
+fn old_gold() -> V3 { paint(202.0, 144.0, 44.0) }
+
+fn Pad.her_snakes(mut k: Pad) {
+    k.luck = dice(5051)
+    k.at = Place {}
+    let night = Hide { coat: STARRY, hue: midnight(), dark: soot(), mark: lemon(), set: bone(), belly: lilac(), eye: ochre() }
+    let banded = Hide { coat: BANDS, hue: soot(), dark: soot(), mark: old_gold(), set: bone(), belly: bone(), eye: crimson() }
+    let blood = Hide { coat: DIAMONDS, hue: oxblood(), dark: soot(), mark: bone(), set: crimson(), belly: bone(), eye: lemon() }
+    let green = Hide { coat: NET, hue: fir(), dark: soot(), mark: soot(), set: lemon(), belly: bone(), eye: vermilion() }
+    let pale = Hide { coat: VIPER, hue: bone(), dark: umber(), mark: soot(), set: crimson(), belly: bone(), eye: crimson() }
+    let eyed = Hide { coat: WATCHING, hue: old_gold(), dark: umber(), mark: oxblood(), set: bone(), belly: bone(), eye: crimson() }
+    let red = Hide { coat: BANDS, hue: crimson(), dark: oxblood(), mark: soot(), set: bone(), belly: bone(), eye: lemon() }
+    let sea = Hide { coat: DIAMONDS, hue: deep_teal(), dark: soot(), mark: soot(), set: old_gold(), belly: bone(), eye: vermilion() }
+    let bony = Hide { coat: DIAMONDS, hue: bone(), dark: umber(), mark: oxblood(), set: soot(), belly: bone(), eye: crimson() }
+    let coal = Hide { coat: VIPER, hue: crimson(), dark: soot(), mark: soot(), set: old_gold(), belly: bone(), eye: lemon() }
+    let church = Hide { coat: GLAZED, hue: soot(), dark: midnight(), mark: midnight(), set: old_gold(), belly: soot(), eye: lemon() }
+    k.depth = 2.0
+    k.taper(v2(822.0, 1304.0), 23.0, 118.0, oxblood(), soot())
+    k.taper(v2(868.0, 1312.0), 26.0, 78.0, crimson(), oxblood())
+    k.depth = 2.6
+    k.snake(Snake { path: k.path("806,1226 742,1268 660,1296 580,1296 506,1270 446,1240"), r: 17.0, hide: banded, under: -1.0, tail: 0.5 })
+    let wind: f32 = 1.5
+    k.depth = 3.0
+    k.snake(Snake { path: winding(k.path("712,716 606,694 500,710 416,768 366,858 348,956 300,1040 238,1050"), 21.0, 176.0, 0.4), r: 26.0, hide: blood, under: -1.0, tail: 0.24, weave: wind, phase: 0.0 })
+    k.depth = 3.3
+    k.snake(Snake { path: winding(k.path("520,712 640,694 750,728 826,812 846,930 834,1030 888,1100"), 21.0, 168.0, 2.4), r: 26.0, hide: banded, under: 1.0, tail: 0.22, weave: wind, phase: 2.2 })
+    k.depth = 3.6
+    k.snake(Snake { path: winding(k.path("760,668 640,640 520,646 410,696 316,780 262,880 220,900 186,842"), 24.0, 190.0, 1.6), r: 27.0, hide: night, under: -1.0, tail: 0.20, weave: wind, phase: 4.0 })
+    k.depth = 3.9
+    k.snake(Snake { path: winding(k.path("500,664 620,622 740,632 850,690 930,780 964,870 1008,846"), 24.0, 184.0, 3.6), r: 27.0, hide: pale, under: 1.0, tail: 0.20, weave: wind, phase: 1.0 })
+    k.depth = 4.2
+    k.snake(Snake { path: winding(k.path("790,606 660,570 530,574 410,604 310,652 226,632 202,548 226,484"), 23.0, 188.0, 0.2), r: 26.0, hide: red, under: -1.0, tail: 0.20, view: 1, weave: wind, phase: 5.2 })
+    k.depth = 4.5
+    k.snake(Snake { path: winding(k.path("470,598 600,530 730,536 850,590 938,610 992,548 976,462"), 23.0, 200.0, 2.0), r: 27.0, hide: eyed, under: 1.0, tail: 0.20, weave: wind, phase: 3.0 })
+    k.depth = 4.9
+    k.snake(Snake { path: winding(k.path("690,520 570,500 460,510 386,452 396,360 356,284"), 20.0, 170.0, 1.0), r: 25.0, hide: green, under: 1.0, tail: 0.18, weave: wind, phase: 0.8 })
+    k.depth = 5.2
+    k.snake(Snake { path: winding(k.path("590,520 710,496 806,504 876,452 874,384 838,334"), 17.0, 170.0, 3.0), r: 25.0, hide: sea, under: -1.0, tail: 0.18, weave: wind, phase: 2.6 })
+    k.depth = 5.8
+    k.snake(Snake { path: k.path("600,540 548,440 588,364 546,300"), r: 24.0, hide: bony, under: 1.0, tail: 0.16 })
+    k.depth = 6.2
+    k.snake(Snake { path: k.path("664,540 712,440 668,360 704,296"), r: 24.0, hide: coal, under: -1.0, tail: 0.16 })
+    k.depth = 9.0
+    k.snake(Snake { path: k.path("1030,1660 1116,1490 1088,1290 1130,1080 1098,880 1122,660 1060,440 900,250 700,152 480,140 270,232 130,420 98,640 138,850 80,1050 90,1240 136,1370 226,1430"), r: 50.0, hide: church, under: 0.0, tail: 0.24, view: 3 })
+}
+
+fn Pad.taper(mut k: Pad, foot: V2, wide: f32, high: f32, hue: V3, dark: V3) {
+    let w = wide * 0.5
+    let slump = k.luck.sway(2.4)
+    let t = foot.y - high
+    let body: Vec<V2> = curve([Knot { p: v2(foot.x - w - 2.0, foot.y), hard: true }, Knot { p: v2(foot.x - w, foot.y - high * 0.5), hard: false }, Knot { p: v2(foot.x - w + slump, t + 2.0), hard: true }, Knot { p: v2(foot.x + slump, t + 7.0), hard: false }, Knot { p: v2(foot.x + w + slump, t), hard: true }, Knot { p: v2(foot.x + w, foot.y - high * 0.5), hard: false }, Knot { p: v2(foot.x + w + 3.0, foot.y + 2.0), hard: true }], true)
+    k.claim(body)
+    k.scrub([body.clone()], crayon(hue, 5.0).hard(1.0), Rub { turn: 1.4, gap: 0.5, rag: 0.6 })
+    k.scrub([[v2(foot.x + w * 0.2, foot.y), v2(foot.x + w * 0.3 + slump, t + 8.0), v2(foot.x + w + slump, t + 2.0), v2(foot.x + w + 2.0, foot.y)]], crayon(dark, 4.0).hard(0.95), Rub { turn: 1.0, gap: 0.8, rag: 0.5 })
+    k.sketch_ring(body, crayon(soot(), 3.0).hard(1.0))
+    for i in 0..4 {
+        let x = foot.x - w + wide * (0.12 + 0.25 * f(i)) + slump
+        let run = high * k.luck.span(0.18, 0.62) + (if i == 1 { high * 0.6 } else { 0.0 })
+        let (l, r) = sides(smooth([v2(x, t + 2.0), v2(x + 0.8, t + run * 0.6), v2(x - 0.6, t + run)]), { q => 1.8 + 2.4 * q * q })
+        let one = closed(l, r, 4.0)
+        k.scrub([one.clone()], crayon(hue, 3.4).hard(1.0), Rub { turn: 1.3, gap: 0.5, rag: 0.2 })
+        k.trace_ring(one, pen(soot(), 1.8))
+        k.tick(v2(x - 0.8, t + 6.0), v2(x - 0.4, t + run * 0.7), blade(1.5))
+    }
+    let o = v2(foot.x + slump, t + 4.0)
+    k.tick(o, o.add(v2(1.0, -9.0)), crayon(soot(), 2.6))
+    let fire: Vec<V2> = curve([Knot { p: o.add(v2(0.0, -5.0)), hard: true }, Knot { p: o.add(v2(9.0, -17.0)), hard: false }, Knot { p: o.add(v2(4.0, -34.0)), hard: false }, Knot { p: o.add(v2(-1.0, -54.0)), hard: true }, Knot { p: o.add(v2(-5.0, -34.0)), hard: false }, Knot { p: o.add(v2(-9.0, -17.0)), hard: false }], true)
+    k.claim(fire)
+    k.scrub([fire.clone()], crayon(old_gold(), 4.0).hard(1.0), Rub { turn: 1.4, gap: 0.5, rag: 0.4 })
+    k.scrub([blob(o.add(v2(0.0, -18.0)), 4.0, 10.0, 0.0, 0.1, 3)], chalk(bone(), 3.6).hard(1.0), Rub { turn: 1.4, gap: 0.5, rag: 0.3 })
+    k.trace_ring(fire, crayon(soot(), 2.6).hard(1.0))
+    for i in 0..9 {
+        let a = -PI * 0.5 + (f(i) - 4.0) * 0.42
+        let c = o.add(v2(0.0, -26.0))
+        k.tick(c.add(aim(a, 34.0 + (if i % 2 == 0 { 6.0 } else { 0.0 }))), c.add(aim(a, 44.0 + (if i % 2 == 0 { 16.0 } else { 0.0 }))), crayon(if i % 2 == 0 { old_gold() } else { oxblood() }, 2.6))
+    }
+}
+
+pub fn medusa(move cut: Cut) -> Pad {
+    let k = Pad.new(52)
+    k.cut = move cut
+    k.keep_stone(10.0, 4)
+    let marks = k.marks.len()
+    let touches = k.touches.len()
+    k.her_snakes()
+    k.marks.truncate(marks)
+    k.touches.truncate(touches)
+    k.luck = dice(5203)
+    k.at = Place {}
+    k.depth = 12.0
+    let banded = Hide { coat: DIAMONDS, hue: soot(), dark: soot(), mark: crimson(), set: bone(), belly: bone(), eye: lemon() }
+    k.snake(Snake { path: k.path("610,1186 510,1196 420,1160 346,1196 290,1262 222,1232"), r: 23.0, hide: banded, under: -1.0, tail: 0.2 })
+    k.depth = 30.0
+    let c = v2(622.0, 590.0)
+    let round = circle(c, 246.0)
+    k.claim(round)
+    k.scrub([round.clone()], crayon(ultra(), 12.0).hard(0.9), Rub { turn: -0.6, gap: 0.9, rag: 1.0 })
+    k.scrub([round.clone()], crayon(soot(), 12.0).hard(1.0), Rub { turn: 0.5, gap: 0.50, rag: 1.4 })
+    k.scrub([round.clone()], crayon(soot(), 10.0).hard(0.9), Rub { turn: 1.0, gap: 1.1, rag: 1.4 })
+    k.sketch_ring(round, crayon(soot(), 5.0).hard(1.0))
+    k.sketch_ring(circle(c, 258.0), crayon(old_gold(), 4.0).hard(1.0))
+    let rays: u64 = 44
+    for i in 0..rays {
+        let a = f(i) / f(rays) * TAU + k.luck.sway(0.012)
+        let u = aim(a, 1.0)
+        let v = u.side()
+        let o = c.go(u, 268.0)
+        if i % 2 == 0 {
+            let long = k.luck.span(112.0, 138.0)
+            let one = curve([Knot { p: o.go(v, -7.0), hard: true }, Knot { p: o.go(u, long), hard: true }, Knot { p: o.go(v, 7.0), hard: true }], true)
+            k.claim(one)
+            k.scrub([one.clone()], crayon(soot(), 4.4).hard(1.0), Rub { turn: a + 0.2, gap: 0.54, rag: 0.4 })
+            k.trace_ring(one, crayon(soot(), 2.8).hard(1.0))
+        } else {
+            let long = k.luck.span(74.0, 98.0)
+            let mid = smooth([o, o.go(u, long * 0.3).go(v, 8.0), o.go(u, long * 0.6).go(v, -7.0), o.go(u, long)])
+            let (l, r) = sides(mid, { t => 8.6 * power(1.0 - t, 0.8) + 0.4 })
+            let one = strip(l, r)
+            k.claim(one)
+            k.scrub([one.clone()], crayon(if i % 4 == 1 { old_gold() } else { crimson() }, 4.4).hard(1.0), Rub { turn: a + 0.3, gap: 0.54, rag: 0.4 })
+            k.trace_ring(one, crayon(soot(), 2.6).hard(1.0))
+        }
+    }
+    k.depth = 20.0
+    k.dark_posy(v2(984.0, 1500.0), 68.0, paint(150.0, 22.0, 38.0), crimson(), 4, -2.9, 0.5)
+    k.depth = 20.8
+    k.dark_posy(v2(1022.0, 1376.0), 41.0, midnight(), lilac(), 3, -2.2, 0.4)
+    k.depth = 21.6
+    k.dark_posy(v2(950.0, 1330.0), 30.0, oxblood(), vermilion(), 3, -3.0, -0.6)
+    k.depth = 19.4
+    k.dark_posy(v2(1026.0, 1592.0), 46.0, oxblood(), vermilion(), 2, -0.9, 0.3)
+    k.depth = 19.0
+    k.dark_posy(v2(918.0, 1590.0), 36.0, midnight(), lilac(), 2, -2.6, -1.5)
+    k.depth = 23.0
+    k.briar(smooth(k.path("930,1620 940,1540 962,1460 990,1380 1000,1290 960,1210 980,1150")), 8.0, umber())
+    k.briar(smooth(k.path("1000,1620 1016,1540 1000,1450 1036,1370 1030,1260")), 6.0, umber())
+    k.briar(smooth(k.path("962,1470 930,1410 936,1340 918,1280")), 5.0, umber())
+    k.depth = 24.0
+    k.vigil(put(236.0, 1148.0, 1.0, -0.10), 56.0, crimson(), old_gold(), 0, true)
+    k.vigil(put(966.0, 1012.0, 1.0, 0.10), 52.0, old_gold(), crimson(), 0, true)
+    k.vigil(put(262.0, 724.0, 1.0, 0.12), 36.0, ultra(), bone(), 0, false)
+    k.depth = 60.0
+    let red_ = crayon(crimson(), 2.7).hard(0.9)
+    let blue_ = crayon(ultra(), 2.4).hard(0.85)
+    for x in [112.0f32, 1092.0] {
+        let o = v2(x, 122.0)
+        let leaf_ = foil(o, 74.0, 3, -PI * 0.5)
+        k.scrub([leaf_.clone()], crayon(ultra(), 7.0).hard(0.9), Rub { turn: 0.5, gap: 0.8, rag: 0.8 })
+        k.scrub([leaf_.clone()], crayon(soot(), 7.0).hard(1.0), Rub { turn: 1.0, gap: 0.56, rag: 0.8 })
+        for q in [(-0.0f32, -44.0f32, 12.0f32), (-36.0, 22.0, 10.0), (38.0, 20.0, 10.0), (0.0, 2.0, 15.0)] { k.star(o.add(v2(q.0, q.1)), q.2, 4, chalk(lemon(), 2.4).hard(1.0)) }
+        k.sketch_ring(leaf_, crayon(soot(), 3.4).hard(1.0))
+        k.claim(leaf_)
+        for i in 0..3 { let q = o.add(aim(-PI * 0.5 + (f(i) + 0.5) / 3.0 * TAU, 70.0)); k.claim(circle(q, 11.0)); k.scrub([circle(q, 11.0)], crayon(crimson(), 4.0).hard(1.0), Rub { turn: 0.8, gap: 0.5, rag: 0.4 }); k.trace_ring(circle(q, 11.0), crayon(soot(), 2.6).hard(1.0)) }
+        k.roundel(o, 94.0, 3, -PI * 0.5, red_, blue_)
+    }
+    k.twice(ogive(v2(26.0, 1600.0), v2(1176.0, 1600.0), 560.0, v2(600.0, 14.0)), red_, blue_)
+    k.trace(ogive(v2(12.0, 1600.0), v2(1190.0, 1600.0), 548.0, v2(600.0, -4.0)), red_)
+    k.window_lines(v2(250.0, 1330.0), 196.0, 900.0, red_, blue_)
+    k.window_lines(v2(966.0, 1600.0), 196.0, 1170.0, red_, blue_)
+    k.depth = 64.0
+    k.strew(Strew { least: 5.0, most: 24.0, count: 90 }, [A_STAR, CROSSES, SOME_DOTS, BIG_STAR, A_DROP, A_STAR], [soot(), oxblood(), ultra(), old_gold(), soot()])
+    k.paste()
+    k.her_snakes()
+    k.depth = 0.0
+    k
+}

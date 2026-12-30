@@ -1,0 +1,246 @@
+namespace doodle
+
+pub const FLYING: u32 = 0
+pub const GATHERED: u32 = 1
+pub const RISING: u32 = 2
+
+pub struct Leg { pub path: str, pub a: f32, pub b: f32, pub c: f32, pub d: f32 }
+
+fn along4(t: f32, l: Leg) -> f32 {
+    if t < 0.33 { return mix(l.a, l.b, step(0.0, 0.33, t)) }
+    if t < 0.62 { return mix(l.b, l.c, step(0.33, 0.62, t)) }
+    mix(l.c, l.d, step(0.62, 1.0, t))
+}
+
+fn Pad.hound_leg(mut k: Pad, l: Leg, far: bool, coat: V3, ink: Stick) {
+    let own = k.at
+    let s = own.x.len()
+    let mid = smooth(k.path(l.path))
+    let (a, b) = sides(mid, { t => along4(t, l) * s * 0.5 })
+    let one = closed(a, b, 3.0 * s)
+    k.claim(one)
+    k.at = Place {}
+    let way = at_share(mid, 0.6).sub(at_share(mid, 0.2))
+    k.scrub([one.clone()], chalk(if far { coat.lerp(paint(96.0, 120.0, 112.0), 0.55) } else { coat }, fit(6.0 * s, 3.4, 7.5)).hard(1.0), Rub { turn: std.f32.atan2(way.y, way.x) + 0.5, gap: 0.46, rag: 0.3 })
+    k.sketch(a, ink)
+    k.sketch(b, ink)
+    let end = at_share(mid, 1.0)
+    let u = end.sub(at_share(mid, 0.93)).norm()
+    let v = u.side()
+    let paw = blob(end.go(u, 1.5 * s), 8.6 * s, 5.6 * s, std.f32.atan2(u.y, u.x), 0.06, k.luck.seed())
+    k.scrub([paw.clone()], chalk(if far { coat.lerp(paint(96.0, 120.0, 112.0), 0.55) } else { coat }, fit(4.4 * s, 3.0, 5.4)).hard(1.0), Rub { turn: 0.4, gap: 0.40, rag: 0.1 })
+    k.trace_ring(paw, ink)
+    for j in 0..2 { let e = (f(j) - 0.5) * 4.6 * s; k.tick(end.go(u, 9.6 * s).go(v, e), end.go(u, 4.4 * s).go(v, e * 1.1), ink.wider(ink.wide * 0.62)) }
+    k.at = own
+}
+
+pub fn Pad.hound(mut k: Pad, at: Place, pose: u32, coat: Print, sash: V3) -> V2 {
+    let home = k.at
+    k.at = home.then(at)
+    let own = k.at
+    let s = own.x.len()
+    let d = k.depth
+    let ink = crayon(soot(), fit(3.4 * s, 2.6, 4.6)).hard(1.0)
+    let thin = pen(soot(), fit(2.2 * s, 1.8, 3.0))
+    let legs: [Leg; 4] = if pose == GATHERED {
+        [Leg { path: "52,-8 60,26 30,58 -8,66 -26,60", a: 26.0, b: 14.0, c: 8.0, d: 8.0 }, Leg { path: "-82,-26 -58,24 -14,30 40,66 60,70", a: 46.0, b: 26.0, c: 9.0, d: 8.0 }, Leg { path: "44,-8 44,30 8,46 -36,44 -52,34", a: 28.0, b: 15.0, c: 8.6, d: 8.0 }, Leg { path: "-90,-26 -78,30 -40,46 12,84 32,90", a: 50.0, b: 30.0, c: 10.0, d: 9.0 }]
+    } else if pose == RISING {
+        [Leg { path: "62,-12 96,14 138,-6 176,2 190,8", a: 24.0, b: 13.0, c: 8.0, d: 8.0 }, Leg { path: "-86,-10 -122,30 -166,20 -206,52 -222,58", a: 42.0, b: 24.0, c: 9.0, d: 8.0 }, Leg { path: "50,-8 72,30 112,34 126,68 122,82", a: 28.0, b: 15.0, c: 8.6, d: 8.0 }, Leg { path: "-96,-14 -134,14 -184,-4 -230,16 -246,20", a: 48.0, b: 28.0, c: 10.0, d: 9.0 }]
+    } else {
+        [Leg { path: "60,-12 92,12 140,0 194,-16 210,-16", a: 24.0, b: 13.0, c: 8.0, d: 8.0 }, Leg { path: "-88,-12 -124,28 -170,34 -216,66 -232,72", a: 42.0, b: 24.0, c: 9.0, d: 8.0 }, Leg { path: "48,-8 74,26 122,28 176,16 192,18", a: 28.0, b: 15.0, c: 8.6, d: 8.0 }, Leg { path: "-98,-16 -138,16 -188,10 -238,34 -254,38", a: 48.0, b: 28.0, c: 10.0, d: 9.0 }]
+    }
+    let trunk = if pose == GATHERED {
+        k.area("186,-66! 178,-74 150,-82 132,-94 112,-102 92,-96 68,-76 40,-64 6,-74 -30,-90 -66,-90 -98,-68 -116,-36 -112,-8 -92,4 -66,-2 -44,-18 -16,-14 16,8 46,10 70,-6 84,-32 102,-56 128,-62 158,-58 180,-60!")
+    } else {
+        k.area("186,-60! 178,-68 150,-76 132,-88 112,-96 92,-90 68,-70 40,-54 6,-52 -30,-60 -66,-60 -100,-46 -124,-20 -122,4 -98,14 -68,2 -42,-10 -10,2 22,20 50,18 72,0 84,-26 102,-50 128,-56 158,-52 180,-54!")
+    }
+    k.depth = d + 0.4
+    let tail = smooth(if pose == GATHERED { k.path("-104,-52 -140,-66 -178,-56 -206,-26 -240,-18 -258,-36") } else { k.path("-112,-34 -152,-54 -198,-52 -236,-78 -268,-82 -280,-62") })
+    let (tl, tr) = sides(tail, { t => (6.4 - 4.6 * t) * s })
+    let whip = closed(tl, tr, 2.0)
+    k.claim(whip)
+    k.at = Place {}
+    k.scrub([whip.clone()], chalk(bone(), fit(4.4 * s, 3.0, 5.4)).hard(1.0), Rub { turn: 0.3, gap: 0.42, rag: 0.2 })
+    k.sketch(tl, ink)
+    k.sketch(tr, ink)
+    k.at = own
+    k.depth = d + 0.3
+    k.hound_leg(legs[0], true, bone(), ink)
+    k.hound_leg(legs[1], true, bone(), ink)
+    k.depth = d
+    k.claim(trunk[0])
+    k.at = Place {}
+    k.scrub(trunk, chalk(bone(), fit(8.0 * s, 5.0, 10.0)).hard(1.0), Rub { turn: 0.5, gap: 0.44, rag: 0.3 })
+    let print = coat
+    print.full = 1.0
+    print.ground = bone()
+    print.size = coat.size * s
+    k.at = own
+    let cloak = if pose == GATHERED { k.area("40,-58! 6,-68 -30,-84 -66,-84 -94,-62 -110,-34 -106,-10 -90,-2 -66,-8 -44,-24 -16,-20 16,2 44,4 60,-10! 50,-34") } else { k.area("40,-48! 6,-46 -30,-54 -66,-54 -96,-40 -118,-18 -116,0 -96,8 -68,-4 -42,-16 -10,-4 22,14 48,12 62,-4! 52,-28") }
+    k.at = Place {}
+    k.pattern(cloak, print)
+    k.at = own
+    k.sketch_ring(trunk[0], ink)
+    k.depth = d - 0.1
+    k.hound_leg(legs[2], false, bone(), ink)
+    k.hound_leg(legs[3], false, bone(), ink)
+    let up: f32 = if pose == GATHERED { -8.0 } else { 0.0 }
+    for i in 0..4 { let x = 34.0 - f(i) * 15.0; k.trace(smooth([own.of(v2(x, -30.0 + up)), own.of(v2(x - 7.0, -12.0 + up)), own.of(v2(x - 3.0, 6.0 + up))]), thin) }
+    k.trace(smooth([own.of(v2(62.0, -34.0 + up)), own.of(v2(46.0, -26.0 + up)), own.of(v2(40.0, -8.0 + up)), own.of(v2(46.0, 6.0 + up))]), thin.wider(thin.wide * 1.3))
+    k.trace(smooth([own.of(v2(-74.0, -42.0 + up)), own.of(v2(-66.0, -22.0 + up)), own.of(v2(-78.0, 0.0 + up)), own.of(v2(-98.0, 12.0 + up))]), thin.wider(thin.wide * 1.3))
+    k.depth = d - 0.2
+    let h: f32 = if pose == GATHERED { -6.0 } else { 0.0 }
+    let ear = [own.of(v2(112.0, -90.0 + h)), own.of(v2(98.0, -104.0 + h)), own.of(v2(74.0, -106.0 + h)), own.of(v2(62.0, -98.0 + h)), own.of(v2(78.0, -92.0 + h)), own.of(v2(98.0, -82.0 + h))]
+    let lobe = curve([Knot { p: ear[0], hard: true }, Knot { p: ear[1], hard: false }, Knot { p: ear[2], hard: false }, Knot { p: ear[3], hard: true }, Knot { p: ear[4], hard: false }, Knot { p: ear[5], hard: true }], true)
+    k.claim(lobe)
+    k.at = Place {}
+    k.scrub([lobe.clone()], crayon(soot(), fit(4.4 * s, 3.0, 5.4)).hard(1.0), Rub { turn: 0.4, gap: 0.44, rag: 0.2 })
+    k.sketch_ring(lobe, ink)
+    k.at = own
+    k.dot(v2(186.0, -62.0 + h), crayon(soot(), fit(8.0 * s, 5.0, 11.0)).hard(1.0))
+    k.trace(smooth([own.of(v2(180.0, -57.0 + h)), own.of(v2(160.0, -60.0 + h)), own.of(v2(138.0, -64.0 + h))]), thin)
+    k.trace(smooth([own.of(v2(144.0, -76.0 + h)), own.of(v2(136.0, -80.0 + h)), own.of(v2(126.0, -78.0 + h)), own.of(v2(120.0, -73.0 + h))]), ink)
+    k.dot(v2(132.0, -76.5 + h), crayon(soot(), fit(6.4 * s, 4.0, 8.4)).hard(1.0))
+    let band = k.area("90,${-86.0 + h}! 74,${-73.0 + h} 82,${-52.0 + h} 92,${-33.0 + h}! 106,${-44.0 + h}! 96,${-60.0 + h} 98,${-76.0 + h}")
+    k.claim(band[0])
+    k.at = Place {}
+    k.scrub(band, crayon(gilt(), fit(5.0 * s, 3.4, 6.0)).hard(1.0), Rub { turn: 0.2, gap: 0.40, rag: 0.1 })
+    k.sketch_ring(band[0], ink)
+    k.at = own
+    for q in [(88.0f32, -74.0f32), (87.0, -62.0), (93.0, -49.0)] { k.dot(v2(q.0, q.1 + h), crayon(sash, fit(5.4 * s, 3.4, 7.0)).hard(1.0)) }
+    k.depth = d
+    k.at = home
+    own.of(v2(84.0, -80.0 + h))
+}
+
+pub fn Pad.frond(mut k: Pad, path: [V2], wide: f32, under: V3, over: V3) {
+    let home = k.at
+    k.at = Place {}
+    let long = length_of(path)
+    let gap = fit(wide * 0.15, 7.0, 15.0)
+    let far = long * 0.10
+    while far < long * 0.985 {
+        let t = far / long
+        let o = at_share(path, t)
+        let u = heading_at(path, t)
+        let reach = wide * power(sin(PI * power(t, 0.62)), 0.75) * k.luck.span(0.9, 1.08)
+        for m in [-1.0f32, 1.0] {
+            let way = u.turn(m * mix(1.12, 0.62, t))
+            let tip = o.go(way, reach).go(u, reach * 0.10)
+            let mid = o.lerp(tip, 0.5).go(u, -reach * 0.06)
+            let rib = smooth([o, mid, tip])
+            let w = fit(gap * 0.40, 2.4, 6.4) * power(reach / wide, 0.5)
+            if reach > 24.0 {
+                let (l, r) = sides(rib, { q => w * power(sin(PI * power(q * 0.96 + 0.02, 0.7)), 0.8) })
+                let one = strip(l, r)
+                k.claim(one)
+                k.scrub([one.clone()], crayon(under, fit(w * 0.8, 2.6, 5.4)).hard(1.0), Rub { turn: std.f32.atan2(way.y, way.x) + 0.2, gap: 0.46, rag: 0.2 })
+                k.trace(rib, crayon(over, fit(w * 0.42, 1.8, 3.0)).hard(1.0).flick(8.0))
+            } else { k.trace(rib, crayon(under, fit(w * 1.7, 2.6, 7.0)).hard(1.0).flick(6.0)) }
+        }
+        far += gap * mix(1.15, 0.62, t)
+    }
+    k.trace(path, crayon(over, fit(wide * 0.045, 3.0, 5.4)).hard(1.0))
+    k.at = home
+}
+
+pub fn Pad.crozier(mut k: Pad, foot: V2, c: V2, r: f32, left: bool, thick: f32, hue: V3, dark: V3) {
+    let home = k.at
+    k.at = Place {}
+    let m: f32 = if left { -1.0 } else { 1.0 }
+    let d = k.depth
+    let raw: Vec<V2> = []
+    let top = c.add(v2(-m * r, 0.0))
+    for i in 0..14 { let t = f(i) / 14.0; raw.push(foot.lerp(top, t).add(v2(-m * 16.0 * sin(PI * t) + m * 7.0 * sin(TAU * t), 0.0))) }
+    for i in 0..46 { let t = f(i) / 45.0; raw.push(c.add(v2(-m * cos(t * TAU * 1.62), -sin(t * TAU * 1.62)).mul(r * (1.0 - 0.80 * power(t, 0.86))))) }
+    let path = smooth(raw)
+    let share = 14.0 / 60.0
+    let (l, r2) = sides(path, { t => thick * (if t < share { 1.0 } else { 1.0 - 0.68 * (t - share) / (1.0 - share) }) })
+    let long = length_of(path)
+    let far = long * share * 0.35
+    let i: u64 = 0
+    k.depth = d + 0.1
+    while far < long * 0.74 {
+        let t = far / long
+        let o = at_share(path, t)
+        let u = heading_at(path, t)
+        let v = u.side().mul(-m)
+        let w = thick * (if t < share { 1.0 } else { 1.0 - 0.68 * (t - share) / (1.0 - share) })
+        let foot_ = o.go(v, w * 0.7)
+        let h = w * 1.9
+        let hook = curve([Knot { p: foot_.go(u, -h * 0.34), hard: true }, Knot { p: foot_.go(v, h * 0.62).go(u, -h * 0.12), hard: false }, Knot { p: foot_.go(v, h * 0.98).go(u, h * 0.42), hard: false }, Knot { p: foot_.go(v, h * 0.60).go(u, h * 0.72), hard: true }, Knot { p: foot_.go(v, h * 0.52).go(u, h * 0.32), hard: false }, Knot { p: foot_.go(u, h * 0.42), hard: true }], true)
+        if i % 2 == 0 || t > share {
+            k.claim(hook)
+            k.scrub([hook.clone()], crayon(if i % 2 == 0 { hue } else { dark }, fit(w * 0.4, 3.0, 5.4)).hard(1.0), Rub { turn: 0.5, gap: 0.44, rag: 0.2 })
+            k.trace_ring(hook, crayon(soot(), 2.6).hard(1.0))
+        }
+        far += w * 2.35
+        i += 1
+    }
+    k.depth = d
+    let n = path.len()
+    let parts: u64 = 22
+    for i in 0..parts {
+        let a = i * (n - 1) / parts
+        let b = umin((i + 1) * (n - 1) / parts + 2, n - 1)
+        let one: Vec<V2> = []
+        for j in a..b + 1 { one.push(l[j]) }
+        for j in 0..b + 1 - a { one.push(r2[b - j]) }
+        k.claim(one)
+        let way = path[umin(a + 3, n - 1)].sub(path[a]).norm()
+        k.scrub([one.clone()], crayon(hue, fit(thick * 0.42, 3.4, 6.4)).hard(1.0), Rub { turn: std.f32.atan2(way.y, way.x) + 0.9, gap: 0.44, rag: 0.2 })
+    }
+    far = 8.0
+    while far < long * 0.97 {
+        let t = far / long
+        let o = at_share(path, t)
+        let v = heading_at(path, t).side()
+        let u = heading_at(path, t)
+        let w = thick * (if t < share { 1.0 } else { 1.0 - 0.68 * (t - share) / (1.0 - share) })
+        k.trace(smooth([o.go(v, -w * 0.84), o.go(u, w * 0.40), o.go(v, w * 0.84)]), crayon(dark, fit(w * 0.22, 2.0, 3.4)).hard(1.0))
+        k.dot(o.go(u, w * 0.62), crayon(dark, fit(w * 0.34, 2.4, 5.0)).hard(1.0))
+        far += w * 1.15
+    }
+    k.sketch(l, crayon(soot(), 3.4).hard(1.0))
+    k.sketch(r2, crayon(soot(), 3.4).hard(1.0))
+    k.depth = d
+    k.at = home
+}
+
+pub fn Pad.inkcap(mut k: Pad, foot: V2, high: f32, lean: f32) {
+    let home = k.at
+    k.at = Place {}
+    let ink = crayon(soot(), fit(high * 0.020, 2.4, 4.2)).hard(1.0)
+    let top = foot.add(v2(lean, -high))
+    let mid = smooth([foot, foot.lerp(top, 0.4).add(v2(-lean * 0.22, 0.0)), foot.lerp(top, 0.72), top])
+    let (l, r) = sides(mid, { t => high * (0.034 - 0.012 * t) })
+    let stem = closed(l, r, 1.0)
+    k.claim(stem)
+    k.scrub([stem.clone()], chalk(bone(), fit(high * 0.030, 3.0, 6.0)).hard(1.0), Rub { turn: 1.2, gap: 0.42, rag: 0.2 })
+    k.sketch(l, ink)
+    k.sketch(r, ink)
+    let u = heading_at(mid, 0.9)
+    let v = u.side()
+    let q: (f32, f32) = (high * 0.128, high * 0.46)
+    let o = top.go(u, high * 0.02)
+    let d = k.depth
+    k.depth = d - 0.1
+    let cap = curve([Knot { p: o, hard: false }, Knot { p: o.go(v, q.0 * 0.62).go(u, -q.1 * 0.20), hard: false }, Knot { p: o.go(v, q.0 * 0.94).go(u, -q.1 * 0.60), hard: false }, Knot { p: o.go(v, q.0 * 1.06).go(u, -q.1), hard: true }, Knot { p: o.go(v, q.0 * 0.4).go(u, -q.1 * 1.05), hard: false }, Knot { p: o.go(v, -q.0 * 0.4).go(u, -q.1 * 1.05), hard: false }, Knot { p: o.go(v, -q.0 * 1.06).go(u, -q.1), hard: true }, Knot { p: o.go(v, -q.0 * 0.94).go(u, -q.1 * 0.60), hard: false }, Knot { p: o.go(v, -q.0 * 0.62).go(u, -q.1 * 0.20), hard: false }], true)
+    k.claim(cap)
+    k.scrub([cap.clone()], chalk(bone(), fit(high * 0.034, 3.4, 7.0)).hard(1.0), Rub { turn: 1.0, gap: 0.42, rag: 0.3 })
+    for i in 0..9 {
+        let e = (f(i) - 4.0) / 4.0
+        let long = q.1 * k.luck.span(0.24, 0.46)
+        let a = o.go(v, e * q.0 * 1.02).go(u, -q.1 * 1.03)
+        k.trace(smooth([a.go(u, long).go(v, -e * q.0 * 0.10), a.go(u, long * 0.4), a, a.go(u, -high * k.luck.span(0.01, 0.09))]), crayon(soot(), fit(q.0 * 0.30, 3.4, 8.0)).hard(1.0).flick(10.0))
+    }
+    for i in 0..13 {
+        let t = k.luck.span(0.12, 0.62)
+        let e = k.luck.sway(0.72) * power(t / 0.6, 0.6)
+        let a = o.go(u, -q.1 * t).go(v, e * q.0 * 0.9)
+        k.trace(smooth([a.go(v, -high * 0.020), a.go(u, -high * 0.018), a.go(v, high * 0.020)]), crayon(soot(), fit(high * 0.014, 2.0, 3.2)).hard(1.0))
+    }
+    k.sketch_ring(cap, ink)
+    k.depth = d
+    k.at = home
+}

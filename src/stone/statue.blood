@@ -1,0 +1,258 @@
+namespace doodle
+
+fn neckline(x: f32) -> f32 { 164.0 - RISE + 32.0 * std.f32.exp(-power(abs(x) / 40.0, 2.4)) }
+
+fn gown_far(s: Shape, p: V3) -> f32 { gown_on(s.lumps, p) }
+fn gown_on(lumps: [Lump], p: V3) -> f32 {
+    let d: f32 = 1.0e6
+    for one in lumps { d = smin(d, lump_far(one, p), one.soft) }
+    if d > 14.0 { return d - 7.0 }
+    let line = neckline(p.x)
+    let below = p.y - line
+    if below < -6.0 { return d }
+    let on = step(-0.7, 0.7, below)
+    let band = step(9.0, 7.6, below)
+    let run = p.x * (1.0 - 0.0016 * below) + 5.0 * noise2(p.x * 0.05, p.y * 0.012, 611)
+    let tuck = 0.5 + 0.5 * sin(run * 0.62 + 2.0 * noise2(p.x * 0.03, p.y * 0.02, 612))
+    let gather = 1.9 * tuck * step(8.0, 16.0, below) * (0.35 + 0.65 * step(190.0, 20.0, below))
+    let sash = step(318.0 - RISE, 321.0 - RISE, p.y) * step(364.0 - RISE, 361.0 - RISE, p.y)
+    let wrap = 2.2 + 1.2 * sin(p.y * 0.44 + p.x * 0.022 + 3.0 * noise2(p.x * 0.016, p.y * 0.055, 613))
+    d - on * mix(mix(2.2 + gather, 4.0, band), 4.6 + wrap, sash)
+}
+
+pub fn dressed(move m: Mesh) -> Mesh {
+    for i in 0..m.p.len() { m.s.push(if m.p[i].y < neckline(m.p[i].x) - 1.6 { 0 } else { 2 }) }
+    m
+}
+
+fn field_of(lumps: [Lump], skirt: [f32]) -> Field needs { std.tasks.Tasks } {
+    let lo = v3(-280.0, 60.0, -380.0)
+    let cell: f32 = 3.5
+    let nx: u64 = 162
+    let ny: u64 = 232
+    let nz: u64 = 158
+    let v = Vec.filled<f32>(nx * ny * nz, 0.0)
+    std.tasks.par_for_chunks_mut(mut v, nx * ny, { k, mut slab_ =>
+        let z = lo.z + f(k) * cell
+        for j in 0..ny { for i in 0..nx {
+            let p = v3(lo.x + f(i) * cell, lo.y + f(j) * cell, z)
+            let d: f32 = 1.0e6
+            for one in lumps { d = smin(d, lump_far(one, p), one.soft) }
+            if skirt.len() > 0 && p.y > SKIRT_Y + 6.0 {
+                let dz = z + 106.0
+                let r = sqrt(p.x * p.x + dz * dz)
+                d = smin(d, (r - round_at(skirt, std.f32.atan2(p.x, dz), p.y)) * 0.8, 6.0)
+            }
+            slab_[j * nx + i] = d
+        } }
+    })
+    Field { lo, cell, nx, ny, nz, v }
+}
+const SKIRT_Y: f32 = 347.0
+const TURNS: u64 = 120
+const LEVELS: u64 = 110
+fn round_at(t: [f32], turn: f32, y: f32) -> f32 {
+    let a = (turn / TAU + 1.0) * f(TURNS)
+    let i = a.to_u64()
+    let b = sat((y - SKIRT_Y) / 440.0) * f(LEVELS - 1)
+    let j = umin(b.to_u64(), LEVELS - 2)
+    let u = a - f(i)
+    let v = b - f(j)
+    let i0 = i % TURNS
+    let i1 = (i + 1) % TURNS
+    mix(mix(t[j * TURNS + i0], t[j * TURNS + i1], u), mix(t[(j + 1) * TURNS + i0], t[(j + 1) * TURNS + i1], u), v)
+}
+fn round_of(p: [V3]) -> Vec<f32> {
+    let t = Vec.filled<f32>(TURNS * LEVELS, 0.0)
+    for q in p {
+        let dz = q.z + 106.0
+        let i = ((std.f32.atan2(q.x, dz) / TAU + 1.0) * f(TURNS) + 0.5).to_u64() % TURNS
+        let j = umin((sat((q.y - SKIRT_Y) / 440.0) * f(LEVELS - 1) + 0.5).to_u64(), LEVELS - 1)
+        t[j * TURNS + i] = max(t[j * TURNS + i], sqrt(q.x * q.x + dz * dz))
+    }
+    for _ in 0..3 {
+        let next: Vec<f32> = []
+        for j in 0..LEVELS { for i in 0..TURNS {
+            let m: f32 = 0.0
+            for q in 0..3 { for r in 0..3 {
+                let jj = umin(if j + q >= 1 { j + q - 1 } else { 0 }, LEVELS - 1)
+                m = max(m, t[jj * TURNS + (i + TURNS + r - 1) % TURNS] - (if q == 1 && r == 1 { 0.0 } else { 0.7 }))
+            } }
+            next.push(m)
+        } }
+        t = move next
+    }
+    t
+}
+
+fn skirt_weave() -> Weave {
+    let w: u64 = 340
+    let h: u64 = 104
+    let down: f32 = 4.2
+    let start: Vec<V3> = []
+    let across: Vec<f32> = []
+    let holds: Vec<Hold> = []
+    for j in 0..h {
+        let s = f(j) * down
+        let girth = 660.0 + 2.2 * s
+        across.push(girth / f(w))
+        for i in 0..w {
+            let a = f(i) / f(w) * TAU
+            let r = girth / TAU
+            start.push(v3(sin(a) * r, SKIRT_Y - 20.0 + s * 0.97, -106.0 + cos(a) * r))
+        }
+    }
+    for i in 0..w {
+        let a = f(i) / f(w) * TAU
+        let q = a * 21.0 + 1.5 * noise1(a * 3.0, 641)
+        let r = 1.0 + 0.085 * sin(q) * (1.0 + 0.4 * noise1(a * 5.0, 642))
+        holds.push(Hold { at: i, to: v3(sin(a) * 53.0 * r, SKIRT_Y, -106.0 + cos(a) * 40.0 * r) })
+    }
+    Weave { w, h, closed: true, start, across, down, holds, stiff: 60.0, rough: 0.35, thick: 2.4 }
+}
+
+fn cloak_weave() -> Weave {
+    let w: u64 = 480
+    let h: u64 = 176
+    let down: f32 = 4.2
+    let gap: f32 = 0.62
+    let start: Vec<V3> = []
+    let across: Vec<f32> = []
+    let holds: Vec<Hold> = []
+    for j in 0..h {
+        let s = f(j) * down
+        let girth = 600.0 + 2.6 * s
+        across.push(girth / f(w - 1))
+        let r = girth / (TAU - 2.0 * gap)
+        for i in 0..w {
+            let a = gap + f(i) / f(w - 1) * (TAU - 2.0 * gap)
+            start.push(v3(sin(a) * r, 100.0 + s * 0.96, -104.0 + cos(a) * r))
+        }
+    }
+    for i in 0..w {
+        let a = gap + f(i) / f(w - 1) * (TAU - 2.0 * gap)
+        let c = cos(a)
+        let q = a * 11.0 + 2.2 * noise1(a * 2.4, 651)
+        let r = 1.0 + 0.10 * sin(q) * (1.0 + 0.5 * noise1(a * 5.0, 652))
+        let y = 122.0 - RISE + 40.0 * power(max(c, 0.0), 1.3) + 14.0 * max(-c, 0.0)
+        holds.push(Hold { at: i, to: v3(sin(a) * 52.0 * r, y, -104.0 + c * 44.0 * r) })
+    }
+    for q in [(30u64, v3(-55.0, 263.0, -20.0)), (34, v3(-57.0, 277.0, -5.0)), (38, v3(-59.0, 294.0, -2.0))] { holds.push(Hold { at: q.0 * w + w - 1, to: q.1 }) }
+    for q in [(28u64, v3(60.0, 256.0, -38.0)), (32, v3(62.0, 270.0, -22.0)), (36, v3(65.0, 287.0, -19.0))] { holds.push(Hold { at: q.0 * w, to: q.1 }) }
+    Weave { w, h, closed: false, start, across, down, holds, stiff: 90.0, rough: 0.55, thick: 3.0 }
+}
+
+pub struct Figure { pub m: Mesh, pub cloak: Vec<V3>, pub cw: u64, pub ch: u64 }
+
+pub fn figure(open: f32, cell: f32, frames: u64) -> Figure needs { std.tasks.Tasks } {
+    let m = Mesh.new()
+    let times: u64 = if cell > 1.0 { 1 } else { 2 }
+    let own = frame(V3 {}, 1.0, 0.0, 0.0, 0.0)
+    let head = poised(-0.12, 0.10, -0.08)
+    m.join(head_mesh(open, cell * 0.8), head, 0)
+    m.join(hair_mesh(head, cell), own, 1)
+    let body = torso(head, 0.88)
+    m.join(dressed(carve(Shape { kind: 3, head: Head.none(), hair: bald(), lumps: body.clone() }, v3(-120.0, -34.0, -176.0), v3(120.0, 380.0, -30.0), cell * 1.1)), own, 99)
+    let (right, left) = arms()
+    m.join(hand_mesh(0.018 * cell, 0.04), right.hand_at(54.0), 0)
+    m.join(hand_mesh(0.018 * cell, 0.0), left.hand_at(54.0), 0)
+    let all = body.clone()
+    for one in right.lumps(5.0) { all.push(one) }
+    for one in left.lumps(5.0) { all.push(one) }
+    let hoop = limb(v3(0.0, 420.0, -106.0), 52.0, v3(8.0, 820.0, -106.0), 168.0, 30.0)
+    all.push(hoop)
+    let under = body.clone()
+    under.push(hoop)
+    let none: Vec<f32> = []
+    let skirt = skirt_weave()
+    let fallen = skirt.fall(field_of(under, none), 0.0, frames, 10)
+    let (sp, sw, sh) = finer(eased(fallen, skirt.w, skirt.h, true, 5), skirt.w, skirt.h, true, times)
+    m.join(slab(sp, sw, sh, true, 3.0, 2.0), own, 3)
+    let cloak = cloak_weave()
+    let hung = cloak.fall(field_of(all, round_of(fallen)), 0.0, frames, 10)
+    let (cp, cw, ch) = finer(eased(hung, cloak.w, cloak.h, false, 9), cloak.w, cloak.h, false, times)
+    m.join(slab(cp, cw, ch, false, 4.0, 2.7), own, 4)
+    let ring: Vec<V3> = []
+    for i in 0..81 {
+        let a = 0.60 + f(i) / 80.0 * (TAU - 1.20)
+        let c = cos(a)
+        ring.push(v3(sin(a) * 52.5, 120.5 - RISE + 40.0 * power(max(c, 0.0), 1.3) + 14.0 * max(-c, 0.0), -104.0 + c * 45.5))
+    }
+    let trim = Mesh.new()
+    trim.cord(ring, 4.6)
+    m.join(trim, own, 4)
+    for q in [ring[0], ring[80]] { m.join(carve(Shape { kind: 1, head: Head.none(), hair: bald(), lumps: [ball(q, v3(6.4, 6.4, 6.0), 0.0)] }, q.sub(v3(9.0, 9.0, 9.0)), q.add(v3(9.0, 9.0, 9.0)), 0.6), own, 4) }
+    let beads: Vec<Lump> = []
+    for i in 0..23 {
+        let t = f(i) / 22.0
+        let x = mix(-31.0, 31.0, t)
+        let y = 152.5 - RISE + 23.0 * (1.0 - (2.0 * t - 1.0) * (2.0 * t - 1.0))
+        let z: f32 = -20.0
+        for _ in 0..60 {
+            let d: f32 = 1.0e6
+            for one in body { d = smin(d, lump_far(one, v3(x, y, z)), one.soft) }
+            if d < 2.6 { break }
+            z -= max(d - 2.5, 0.2)
+        }
+        let r = 2.0 + 0.9 * sin(PI * t)
+        beads.push(ball(v3(x, y, z), v3(r, r, r), 0.0))
+    }
+    m.join(carve(Shape { kind: 1, head: Head.none(), hair: bald(), lumps: beads }, v3(-40.0, 128.0, -90.0), v3(40.0, 182.0, -20.0), 0.45), own, 5)
+    let arms_ = [right, left]
+    for i in 0..2 {
+        let a = arms_[i]
+        let lumps: Vec<Lump> = [limb(a.top, 23.0, a.elbow, 19.0, 0.0), limb(a.elbow, 19.0, a.wrist.go(a.wrist.sub(a.elbow).norm(), 2.0), 14.5, 12.0)]
+        m.join(carve(Shape { kind: 4, head: Head.none(), hair: bald(), lumps }, v3(-150.0, 140.0, -150.0), v3(150.0, 370.0, 40.0), cell * 1.2), own, 3)
+    }
+    for i in 0..m.p.len() {
+        let (by, slope) = sway_at(m.p[i].y)
+        m.p[i].x += by
+        m.n[i] = v3(m.n[i].x, m.n[i].y - slope * m.n[i].x, m.n[i].z).norm()
+    }
+    for q in mut cp { q.x += sway_at(q.y).0 }
+    Figure { m, cloak: cp, cw, ch }
+}
+fn sway_at(y: f32) -> (f32, f32) {
+    let t = (y - 40.0) / 700.0
+    if t <= 0.0 { return (0.0, 0.0) }
+    let a = min(t, 1.0) * PI
+    (26.0 * sin(a) * sin(a * 0.5), if t >= 1.0 { 0.0 } else { 26.0 * PI / 700.0 * (cos(a) * sin(a * 0.5) + 0.5 * sin(a) * cos(a * 0.5)) })
+}
+
+fn sleeve_far(s: Shape, p: V3) -> f32 {
+    let d0 = lump_far(s.lumps[0], p)
+    let d1 = lump_far(s.lumps[1], p)
+    let d = smin(d0, d1, s.lumps[1].soft)
+    if d > 12.0 { return d - 4.0 }
+    let a = s.lumps[1].a
+    let b = s.lumps[1].b
+    let on = b.sub(a)
+    let long = on.len()
+    let t = p.sub(a).dot(on) / (long * long)
+    let up = a.sub(s.lumps[0].a)
+    let u = p.sub(a).dot(up) / up.dot(up)
+    let run = mix(t * long, u * up.len(), step(-3.0, 3.0, d1 - d0))
+    let q = p.mul(0.036)
+    let n1 = noise3(q.x + run * 0.085, q.y, q.z, 621)
+    let n2 = noise3(q.x * 1.6, q.y * 1.6 + run * 0.15, q.z * 1.6, 622)
+    let bent = std.f32.exp(-power(p.sub(a).len() / 34.0, 2.0))
+    let near_hand = step(0.55, 0.95, t)
+    let fold_ = (power(1.0 - sat(abs(n1) * 2.6), 1.6) * 3.4 + power(1.0 - sat(abs(n2) * 2.8), 1.6) * 1.6) * (0.42 + 0.75 * bent + 0.45 * near_hand)
+    let cuff = 2.4 * step(0.90, 0.93, t)
+    let skin_ = d - fold_ - cuff + 1.0
+    let end = (t - 1.0) * long
+    if s.lumps.len() > 2 { return smax(skin_, end, 3.0) }
+    let hollow = d + 1.2
+    smax(smax(skin_, end, 2.0), -max(hollow, (0.80 - t) * long), 1.2)
+}
+
+pub fn girl_rifts() -> Vec<Rift> {
+    [
+        Rift { at: v3(330.0, 700.0, -30.0), n: v3(0.62, 0.74, 0.26).norm(), far: 150.0, wide: 0.75, seed: 1301 }
+        Rift { at: v3(520.0, 640.0, -40.0), n: v3(-0.80, 0.52, 0.30).norm(), far: 120.0, wide: 0.6, seed: 1311 }
+        Rift { at: v3(372.0, 215.0, -20.0), n: v3(0.90, 0.35, 0.25).norm(), far: 58.0, wide: 0.42, seed: 1321 }
+        Rift { at: v3(470.0, 940.0, 0.0), n: v3(0.35, 0.90, 0.10).norm(), far: 170.0, wide: 0.8, seed: 1331 }
+    ]
+}
+pub fn standing(k: f32) -> Frame { frame(v3(598.0, 470.0, 0.0), k, 0.16, -0.10, 0.0) }
+pub const TALL: f32 = 1.5

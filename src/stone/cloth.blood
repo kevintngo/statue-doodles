@@ -1,0 +1,280 @@
+namespace doodle
+
+pub struct Field { pub lo: V3, pub cell: f32, pub nx: u64, pub ny: u64, pub nz: u64, pub v: Vec<f32> }
+@inline
+pub fn Field.look(q: Field, p: V3) -> (f32, V3) {
+    let k = 1.0 / q.cell
+    let x = min(max((p.x - q.lo.x) * k, 0.0), f(q.nx) - 1.001)
+    let y = min(max((p.y - q.lo.y) * k, 0.0), f(q.ny) - 1.001)
+    let z = min(max((p.z - q.lo.z) * k, 0.0), f(q.nz) - 1.001)
+    let i = x.to_u64()
+    let j = y.to_u64()
+    let l = z.to_u64()
+    let u = x - f(i)
+    let v = y - f(j)
+    let w = z - f(l)
+    let at = (l * q.ny + j) * q.nx + i
+    let up = at + q.nx
+    let on = at + q.nx * q.ny
+    let on_up = on + q.nx
+    let a = mix(q.v[at], q.v[up], v)
+    let b = mix(q.v[at + 1], q.v[up + 1], v)
+    let c = mix(q.v[on], q.v[on_up], v)
+    let d = mix(q.v[on + 1], q.v[on_up + 1], v)
+    let y0 = mix(mix(q.v[at], q.v[at + 1], u), mix(q.v[on], q.v[on + 1], u), w)
+    let y1 = mix(mix(q.v[up], q.v[up + 1], u), mix(q.v[on_up], q.v[on_up + 1], u), w)
+    let x0 = mix(a, c, w)
+    let x1 = mix(b, d, w)
+    (mix(x0, x1, u), v3(x1 - x0, y1 - y0, mix(c, d, u) - mix(a, b, u)).norm())
+}
+
+@derive(Copy)
+struct Bead { p: V3, q: V3, v: V3, w: f32 }
+
+@derive(Copy)
+pub struct Hold { pub at: u64, pub to: V3 }
+
+pub struct Weave {
+    pub w: u64, pub h: u64
+    pub closed: bool
+    pub start: Vec<V3>
+    pub across: Vec<f32>
+    pub down: f32
+    pub holds: Vec<Hold>
+    pub stiff: f32, pub rough: f32, pub thick: f32
+    pub pull: V3 = V3 { x: 0.0, y: 1.0, z: 0.0 }
+    pub threads: Vec<f32> = [], pub post: V3 = V3 {}
+    pub wet: Vec<f32> = []
+}
+
+@inline
+fn tie(mut run: [Bead], i: u64, j: u64, rest: f32, give: f32, push: bool) {
+    let a = run[i]
+    let b = run[j]
+    let w = a.w + b.w
+    if w <= 0.0 { return }
+    let d = b.p.sub(a.p)
+    let l = max(d.len(), 0.0001)
+    if push && l >= rest { return }
+    let s = (l - rest) / (l * (w + give))
+    run[i].p = a.p.go(d, s * a.w)
+    run[j].p = b.p.go(d, -s * b.w)
+}
+
+const ROWS: u64 = 16
+
+@inline
+fn Weave.row_ties(c: Weave, mut run: [Bead], j: u64, real: u64, left: u64, only_from: u64) {
+    let w = c.w
+    let last = if c.closed { w } else { w - 1 }
+    let rest = c.across[real]
+    if only_from == 0 {
+        for i in 0..last { tie(mut run, j * w + i, j * w + (i + 1) % w, rest, 0.0, false) }
+        let far = if c.closed { w } else { w - 4 }
+        for i in 0..far { tie(mut run, j * w + i, j * w + (i + 4) % w, rest * 4.0, c.stiff * 0.16, true) }
+        let far2 = if c.closed { w } else { w - 9 }
+        for i in 0..far2 { tie(mut run, j * w + i, j * w + (i + 9) % w, rest * 9.0, c.stiff, true) }
+    }
+    if left >= 1 && 1 >= only_from {
+        let next = c.across[real + 1]
+        let mean = (rest + next) * 0.5
+        let slant = sqrt(mean * mean + c.down * c.down)
+        for i in 0..w { tie(mut run, j * w + i, (j + 1) * w + i, c.down, 0.0, false) }
+        for i in 0..last {
+            tie(mut run, j * w + i, (j + 1) * w + (i + 1) % w, slant, 0.6, false)
+            tie(mut run, j * w + (i + 1) % w, (j + 1) * w + i, slant, 0.6, false)
+        }
+    }
+    if left >= 5 && 5 >= only_from { for i in 0..w { tie(mut run, j * w + i, (j + 5) * w + i, c.down * 5.0, c.stiff * 0.6, true) } }
+}
+
+pub fn Weave.fall(c: Weave, on: Field, slim_by: f32, frames: u64, sub: u64) -> Vec<V3> needs { std.tasks.Tasks } {
+    let w = c.w
+    let beads: Vec<Bead> = [Bead { p: q, q, v: V3 {}, w: 1.0 } for q in c.start]
+    for h in c.holds { beads[h.at].w = 0.0 }
+    let dt = 1.0 / (60.0 * f(sub))
+    let weight = 8900.0 * dt
+    for frame_ in 0..frames {
+        let slim = slim_by * (1.0 - step(0.0, 70.0, f(frame_)))
+        let calm = if frame_ + 60 > frames { 1.0 - 9.0 * dt } else { 1.0 - 1.6 * dt }
+        for s in 0..sub {
+            let t = step(0.0, 60.0, f(frame_) + f(s) / f(sub))
+            for h in c.holds { beads[h.at].p = c.start[h.at].lerp(h.to, t) }
+            std.tasks.par_for_chunks_mut(mut beads, w * ROWS, { b, mut run =>
+                for q in mut run {
+                    if q.w <= 0.0 { continue }
+                    q.q = q.p
+                    let v = q.v.mul(calm)
+                    v = v.go(c.pull, weight)
+                    q.p = q.p.go(v, dt)
+                }
+                let rows = run.len() / w
+                for j in 0..rows { c.row_ties(mut run, j, b * ROWS + j, rows - 1 - j, 0) }
+            })
+            let half = ROWS / 2
+            std.tasks.par_for_chunks_mut(mut beads[w * half..], w * ROWS, { b, mut run =>
+                let rows = run.len() / w
+                for j in 0..umin(half, rows) {
+                    let left = rows - 1 - j
+                    if left == 0 { continue }
+                    c.row_ties(mut run, j, half + b * ROWS + j, left, half - j)
+                }
+            })
+            std.tasks.par_for_chunks_mut(mut beads, w * ROWS, { b, mut run =>
+                for i in 0..run.len() {
+                    let q = run[i]
+                    if q.w <= 0.0 { continue }
+                    if c.threads.len() > 0 {
+                        let long = c.threads[b * w * ROWS + i]
+                        let away = q.p.sub(c.post)
+                        let l = away.len()
+                        if l > long { q.p = c.post.go(away, long / l) }
+                    }
+                    let (d, n) = on.look(q.p)
+                    let deep = c.thick - slim - d
+                    if deep > 0.0 {
+                        q.p = q.p.go(n, min(deep, 3.0))
+                        let slip = q.p.sub(q.q)
+                        let along = slip.go(n, -slip.dot(n))
+                        let far = along.len()
+                        if far > 0.00001 { q.p = q.p.go(along, -min(1.0, c.rough * min(deep, 3.0) / far)) }
+                    } else if c.wet.len() > 0 && d < 46.0 {
+                        let k = c.wet[b * w * ROWS + i]
+                        if k > 0.0 { q.p = q.p.go(n, deep * k * step(46.0, 30.0, d)) }
+                    }
+                    q.v = q.p.sub(q.q).mul(1.0 / dt)
+                    let fast = q.v.len()
+                    if fast > 2400.0 { q.v = q.v.mul(2400.0 / fast) }
+                    run[i] = q
+                }
+            })
+        }
+    }
+    [q.p for q in beads]
+}
+
+pub fn eased(p: [V3], w: u64, h: u64, closed: bool, times: u64) -> Vec<V3> needs { std.tasks.Tasks } {
+    let now = Vec.filled<V3>(p.len(), V3 {})
+    for i in 0..p.len() { now[i] = p[i] }
+    for _ in 0..times {
+        let next = Vec.filled<V3>(p.len(), V3 {})
+        let from = now
+        std.tasks.par_for_chunks_mut(mut next, w, { j, mut row =>
+            for i in 0..w {
+                let c = from[j * w + i]
+                if !closed && (i == 0 || i == w - 1) {
+                    if j > 0 && j < h - 1 { row[i] = c.mul(0.6).go(from[(j - 1) * w + i], 0.2).go(from[(j + 1) * w + i], 0.2) } else { row[i] = c }
+                    continue
+                }
+                let l = from[j * w + (i + w - 1) % w]
+                let r = from[j * w + (i + 1) % w]
+                let u = from[umin(if j > 0 { j - 1 } else { 0 }, h - 1) * w + i]
+                let d = from[umin(j + 1, h - 1) * w + i]
+                row[i] = c.mul(0.46).go(l, 0.22).go(r, 0.22).go(u, 0.05).go(d, 0.05)
+            }
+        })
+        now = move next
+    }
+    now
+}
+
+pub fn finer(p: [V3], w: u64, h: u64, closed: bool, times: u64) -> (Vec<V3>, u64, u64) needs { std.tasks.Tasks } {
+    let nw = if closed { w * times } else { (w - 1) * times + 1 }
+    let nh = (h - 1) * times + 1
+    let out = Vec.filled<V3>(nw * nh, V3 {})
+    std.tasks.par_for_chunks_mut(mut out, nw, { j, mut row =>
+        let v = f(j % times) / f(times)
+        let j1 = j / times
+        for i in 0..nw {
+            let u = f(i % times) / f(times)
+            let i1 = i / times
+            let sum = V3 {}
+            for b in 0..4 {
+                let kb = bow(v, b)
+                if kb == 0.0 { continue }
+                let jj = umin(if j1 + b >= 1 { j1 + b - 1 } else { 0 }, h - 1)
+                for a in 0..4 {
+                    let ka = bow(u, a)
+                    if ka == 0.0 { continue }
+                    let ii: u64 = if closed { (i1 + w + a - 1) % w } else { umin(if i1 + a >= 1 { i1 + a - 1 } else { 0 }, w - 1) }
+                    sum = sum.go(p[jj * w + ii], ka * kb)
+                }
+            }
+            row[i] = sum
+        }
+    })
+    (out, nw, nh)
+}
+@inline fn bow(t: f32, i: u64) -> f32 {
+    let s = 1.0 - t
+    match i {
+        0 => s * s * s / 6.0
+        1 => (3.0 * t * t * t - 6.0 * t * t + 4.0) / 6.0
+        2 => (3.0 * s * s * s - 6.0 * s * s + 4.0) / 6.0
+        _ => t * t * t / 6.0
+    }
+}
+
+pub fn slab(p: [V3], w: u64, h: u64, closed: bool, thick: f32, edge: f32) -> Mesh {
+    let m = Mesh.new()
+    let n: Vec<V3> = []
+    for j in 0..h { for i in 0..w {
+        let l = if closed { (i + w - 1) % w } else if i > 0 { i - 1 } else { 0 }
+        let r = if closed { (i + 1) % w } else { umin(i + 1, w - 1) }
+        let u = if j > 0 { j - 1 } else { 0 }
+        let d = umin(j + 1, h - 1)
+        n.push(p[j * w + r].sub(p[j * w + l]).cross(p[d * w + i].sub(p[u * w + i])).norm())
+    } }
+    for side in 0..2 {
+        let s: f32 = if side == 0 { 0.5 } else { -0.5 }
+        for i in 0..p.len() {
+            m.p.push(p[i].go(n[i], thick * s))
+            m.n.push(n[i].mul(s * 2.0))
+            m.s.push(0)
+        }
+    }
+    let all = p.len().to_u32()
+    for j in 0..h - 1 { for i in 0..(if closed { w } else { w - 1 }) {
+        let a = (j * w + i).to_u32()
+        let b = (j * w + (i + 1) % w).to_u32()
+        let c = (((j + 1) * w) + i).to_u32()
+        let d = (((j + 1) * w) + (i + 1) % w).to_u32()
+        m.quad(a, b, d, c)
+        m.quad(a + all, c + all, d + all, b + all)
+    } }
+    let hem: Vec<V3> = [p[(h - 1) * w + i] for i in 0..w]
+    if closed { hem.push(hem[0]) }
+    m.cord(hem, edge)
+    if !closed {
+        m.cord([p[j * w] for j in 0..h], edge)
+        m.cord([p[j * w + w - 1] for j in 0..h], edge)
+    }
+    m
+}
+pub fn Mesh.cord(mut m: Mesh, line: [V3], r: f32) {
+    let around: u64 = 10
+    let n = line.len()
+    let side = V3 {}
+    let base = m.p.len()
+    for i in 0..n {
+        let along = line[umin(i + 1, n - 1)].sub(line[if i > 0 { i - 1 } else { 0 }]).norm()
+        if i == 0 {
+            let q = basis(along)
+            side = q.0
+        }
+        side = side.go(along, -side.dot(along)).norm()
+        let up = along.cross(side)
+        for q in 0..around {
+            let a = f(q) / f(around) * TAU
+            let o = side.mul(cos(a)).go(up, sin(a))
+            m.p.push(line[i].go(o, r))
+            m.n.push(o)
+            m.s.push(0)
+        }
+    }
+    for i in 0..n - 1 { for q in 0..around {
+        let a = (base + i * around + q).to_u32()
+        let b = (base + i * around + (q + 1) % around).to_u32()
+        m.quad(a, b, b + around.to_u32(), a + around.to_u32())
+    } }
+}

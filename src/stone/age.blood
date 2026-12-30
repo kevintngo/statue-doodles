@@ -1,0 +1,330 @@
+namespace doodle
+
+@derive(Copy)
+pub struct Wear {
+    pub dirt: f32 = 0.0
+    pub tear: f32 = 0.0
+    pub flow: f32 = 0.0, pub soak: f32 = 0.0, pub rain: f32 = 0.0
+    pub ridge: f32 = 0.0
+    pub chip: f32 = 0.0, pub crack: f32 = 0.0, pub seep: f32 = 0.0
+}
+@inline(always)
+pub fn Wear.go(a: Wear, b: Wear, k: f32) -> Wear {
+    Wear { dirt: a.dirt + b.dirt * k, tear: a.tear + b.tear * k, flow: a.flow + b.flow * k, soak: a.soak + b.soak * k, rain: a.rain + b.rain * k, ridge: a.ridge + b.ridge * k, chip: a.chip + b.chip * k, crack: a.crack + b.crack * k, seep: a.seep + b.seep * k }
+}
+
+@derive(Copy)
+pub struct Rift { pub at: V3, pub n: V3, pub far: f32, pub wide: f32 = 0.55, pub seed: u32 = 1, pub flaky: f32 = 1.0, pub wild: f32 = 1.0 }
+
+pub fn cracked(rifts: [Rift], p: V3) -> (f32, f32, V3, f32) {
+    let a: f32 = 0.0
+    let halo: f32 = 0.0
+    let tip = V3 {}
+    let flake: f32 = 0.0
+    for r in rifts {
+        let q = p.sub(r.at)
+        let d0 = q.dot(r.n)
+        let away = q.len()
+        if abs(d0) > 26.0 || away > r.far * 1.25 { continue }
+        let d = d0 + noise3(p.x * 0.034, p.y * 0.034, p.z * 0.034, r.seed) * 17.0 * mix(0.72, 1.0, r.wild) + noise3(p.x * 0.15, p.y * 0.15, p.z * 0.15, r.seed + 1) * 4.6 * r.wild + noise3(p.x * 0.62, p.y * 0.62, p.z * 0.62, r.seed + 2) * mix(0.6, 1.0, r.wild)
+        let fade = step(1.0, 0.5, away / r.far + 0.22 * noise3(p.x * 0.05, p.y * 0.05, p.z * 0.05, r.seed + 3))
+        let w = r.wide * fade * (0.45 + 1.1 * abs(noise3(p.x * 0.11, p.y * 0.11, p.z * 0.11, r.seed + 4)))
+        if w <= 0.01 { continue }
+        let here = step(w * 1.15, w * 0.3, abs(d))
+        a = max(a, here)
+        halo = max(halo, std.f32.exp(-d * d / 7.0) * fade)
+        let to: f32 = if d > 0.0 { 1.0 } else { -1.0 }
+        tip = tip.go(r.n, to * step(w * 3.2, w * 0.8, abs(d)) * 0.55 * fade)
+        let side = noise3(p.x * 0.052, p.y * 0.052, p.z * 0.052, r.seed + 6)
+        let reach_ = r.flaky * r.wide * 6.4 * step(0.26, 0.58, abs(side)) * fade * (1.0 + 0.40 * noise3(p.x * 0.17, p.y * 0.17, p.z * 0.17, r.seed + 7))
+        if reach_ > 0.3 && to * side > 0.0 && abs(d) < reach_ {
+            flake = max(flake, step(reach_, reach_ * 0.88, abs(d)))
+            tip = tip.go(r.n, -to * step(reach_ * 0.55, reach_ * 0.92, abs(d)) * 0.46)
+            let j = 0.55
+            tip = tip.add(v3(noise3(p.x * j, p.y * j, p.z * j, r.seed + 8), noise3(p.x * j, p.y * j, p.z * j, r.seed + 9), noise3(p.x * j, p.y * j, p.z * j, r.seed + 10)).mul(0.30))
+        }
+    }
+    (a, halo, tip, flake)
+}
+
+struct Kin { from: Vec<u32>, near: Vec<u32> }
+fn kin_of(m: Mesh) -> Kin {
+    let n = m.p.len()
+    let from = Vec.filled<u32>(n + 1, 0)
+    for t in m.tri { for q in [t.a, t.b, t.c] { from[q.to_u64() + 1] = from[q.to_u64() + 1] + 1 } }
+    for i in 0..n { from[i + 1] = from[i + 1] + from[i] }
+    let at = Vec.with_capacity<u32>(n)
+    for i in 0..n { at.push(from[i]) }
+    let near = Vec.filled<u32>(m.tri.len() * 3, 0)
+    for t in m.tri {
+        for q in [(t.a, t.b), (t.b, t.c), (t.c, t.a)] {
+            let i = q.0.to_u64()
+            near[at[i].to_u64()] = q.1
+            at[i] = at[i] + 1
+        }
+    }
+    Kin { from, near }
+}
+fn Kin.leap(k: Kin, mut a: [V3], b: [V3]) needs { std.tasks.Tasks } {
+    std.tasks.par_for_chunks_mut(mut a, 8192, { c, mut run =>
+        for i in 0..run.len() {
+            let v_ = c * 8192 + i
+            let sum = V3 {}
+            let from = k.from[v_].to_u64()
+            let to = k.from[v_ + 1].to_u64()
+            for q in from..to { sum = sum.add(b[k.near[q].to_u64()]) }
+            let mean = if to > from { b[v_].mul(0.3).go(sum, 0.7 / f(to - from)) } else { b[v_] }
+            run[i] = mean.mul(2.0).sub(run[i])
+        }
+    })
+}
+fn shares(times: f32) -> Vec<f32> {
+    let half = umax((times * 0.5 + 0.5).to_u64(), 1)
+    let first: f32 = 1.0
+    for i in 1..half + 1 { first *= (2.0 * f(i) - 1.0) / (2.0 * f(i)) }
+    let out: Vec<f32> = [first]
+    let last = first
+    let all = first
+    for q in 1..half + 1 {
+        last *= f(half - q + 1) / f(half + q)
+        if last < 0.0003 { break }
+        out.push(last * 2.0)
+        all += last * 2.0
+    }
+    for w in mut out { w = w / all }
+    out
+}
+fn Kin.even(k: Kin, v: [V3], times: V3) -> Vec<V3> needs { std.tasks.Tasks } {
+    let x = shares(times.x)
+    let y = shares(times.y)
+    let z = shares(times.z)
+    let far = umax(umax(x.len(), y.len()), z.len())
+    let a = Vec.filled<V3>(v.len(), V3 {})
+    let b = Vec.filled<V3>(v.len(), V3 {})
+    let out = Vec.filled<V3>(v.len(), V3 {})
+    let c0 = v3(x[0], y[0], z[0])
+    for i in 0..v.len() { a[i] = v[i]; out[i] = v[i].per(c0) }
+    k.leap(mut b, a)
+    for q in mut b { q = q.mul(0.5) }
+    for j in 1..far {
+        k.leap(mut a, b)
+        let c = v3(if j < x.len() { x[j] } else { 0.0 }, if j < y.len() { y[j] } else { 0.0 }, if j < z.len() { z[j] } else { 0.0 })
+        std.tasks.par_for_chunks_mut(mut out, 16384, { g, mut run => for i in 0..run.len() { run[i] = run[i].add(a[g * 16384 + i].per(c)) } })
+        if j + 1 < far { k.leap(mut b, a) }
+    }
+    out
+}
+
+pub fn from_face(faces: [V3], x: f32, y: f32) -> f32 {
+    let d: f32 = 9.0
+    for q in faces { let dx = (x - q.x) / q.z; let dy = (y - q.y) / q.z; d = min(d, sqrt(dx * dx + dy * dy)) }
+    d
+}
+
+pub fn aged(move m: Mesh, small: f32, faces: [V3], knocks: f32, cell: f32) -> Block needs { std.tasks.Tasks } {
+    let n = m.p.len()
+    let kin = kin_of(m)
+    let finer = min(max(power(1.1 / cell, 2.0), 1.0), 3.4)
+    let r_ = 41.0 * finer
+    let soft = kin.even(m.p, v3(r_, r_, r_))
+    for i in 0..n {
+        let p = m.p[i].mul(1.0 / small)
+        let out = m.p[i].sub(soft[i]).dot(m.n[i]) / small
+        m.k[i].ridge = out
+        let safe = step(0.9, 1.3, from_face(faces, m.p[i].x, m.p[i].y))
+        let where_ = noise3(p.x * 0.036, p.y * 0.036, p.z * 0.036, 1201) + 0.42 * noise3(p.x * 0.13, p.y * 0.13, p.z * 0.13, 1202)
+        let c = step(0.10, 0.30, out) * step(0.37, 0.43, where_) * safe * knocks
+        if c > 0.0 {
+            let rough = 0.7 + 0.9 * abs(noise3(p.x * 0.22, p.y * 0.22, p.z * 0.22, 1203)) + 0.25 * noise3(p.x * 0.8, p.y * 0.8, p.z * 0.8, 1204)
+            m.p[i] = m.p[i].go(m.n[i], -c * rough * 2.7 * small)
+            m.k[i].chip = c
+        }
+    }
+    if knocks > 0.0 {
+        let turned = Vec.filled<V3>(n, V3 {})
+        for t in m.tri {
+            if m.k[t.a.to_u64()].chip + m.k[t.b.to_u64()].chip + m.k[t.c.to_u64()].chip <= 0.0 { continue }
+            let a = m.p[t.a.to_u64()]
+            let g = m.p[t.b.to_u64()].sub(a).cross(m.p[t.c.to_u64()].sub(a))
+            for q in [t.a, t.b, t.c] { turned[q.to_u64()] = turned[q.to_u64()].add(g) }
+        }
+        for i in 0..n { if m.k[i].chip > 0.0 && turned[i].len() > 0.0 {
+            let g = turned[i].norm()
+            m.n[i] = m.n[i].lerp(if g.dot(m.n[i]) < 0.0 { g.mul(-1.0) } else { g }, sat(m.k[i].chip * 1.4)).norm()
+        } }
+    }
+    let b = block_of(move m)
+    let winds: Vec<V3> = [v3(0.0, -1.0, 0.0), v3(0.10, -0.86, 0.50).norm(), v3(-0.62, -0.78, 0.16).norm(), v3(0.55, -0.80, -0.10).norm()]
+    let hits = Vec.filled<f32>(n, 0.0)
+    std.tasks.par_for_chunks_mut(mut hits, 4096, { c, mut run =>
+        for i in 0..run.len() {
+            let p = b.m.p[c * 4096 + i]
+            let q = b.m.n[c * 4096 + i]
+            for w in winds {
+                let on = q.dot(w)
+                if on > 0.02 && !b.tree.blocked(p.go(q, 0.06), w, 0.05 * small, 5000.0) { run[i] = run[i] + (0.25 + 0.75 * on) * 0.25 }
+            }
+        }
+    })
+    let area = Vec.filled<f32>(n, 0.0)
+    for t in b.m.tri {
+        let a = b.m.p[t.a.to_u64()]
+        let s = b.m.p[t.b.to_u64()].sub(a).cross(b.m.p[t.c.to_u64()].sub(a)).len() / 6.0
+        for q in [t.a, t.b, t.c] { area[q.to_u64()] = area[q.to_u64()] + s }
+    }
+    let water = Vec.filled<f32>(n, 0.0)
+    for i in 0..n {
+        let p = b.m.p[i].mul(0.05 / small)
+        water[i] = hits[i] * area[i] * (0.5 + 1.0 * step(-0.2, 0.4, noise3(p.x, p.y, p.z, 1211)))
+    }
+    for i in by_height(b.m.p) {
+        let v_ = i.to_u64()
+        let w = water[v_]
+        if w <= 0.0 { continue }
+        let p = b.m.p[v_]
+        let all: f32 = 0.0
+        let a = kin.from[v_].to_u64()
+        let z = kin.from[v_ + 1].to_u64()
+        let share: [f32; 48] = [0.0; 48]
+        for q in a..umin(z, a + 48) {
+            let o = kin.near[q]
+            let d = b.m.p[o.to_u64()].sub(p)
+            if d.y <= 0.0 { continue }
+            let s = d.y / max(d.len(), 0.0001)
+            let g = s * s * s * (0.25 + unit(hash(o)))
+            share[q - a] = g
+            all += g
+        }
+        if all > 0.0 {
+            for q in a..umin(z, a + 48) {
+                if share[q - a] > 0.0 { let o = kin.near[q].to_u64(); water[o] = water[o] + w * share[q - a] / all }
+            }
+        } else if w > small * small * 4.0 {
+            let hit = b.tree.meet(p.go(b.m.n[v_], 0.2 * small), v3(0.0, 1.0, 0.0), 0.4 * small, 900.0)
+            if hit.t > 0.0 { let o = b.m.tri[hit.tri.to_u64()].a.to_u64(); if b.m.p[o].y > p.y { water[o] = water[o] + w * 0.7 } }
+        }
+    }
+    let wet = Vec.filled<V3>(n, V3 {})
+    for i in 0..n { let r = std.f32.log2(1.0 + water[i] / (sqrt(max(area[i], 0.0001)) * small)) / 9.0; wet[i] = v3(r, r, hits[i]) }
+    let even = kin.even(wet, v3(4.0, 29.0 * finer, 34.0 * finer))
+    for i in 0..n {
+        b.m.k[i].flow = even[i].x
+        b.m.k[i].soak = even[i].y
+        b.m.k[i].rain = even[i].z
+    }
+    b
+}
+
+fn by_height(p: [V3]) -> Vec<u32> {
+    let lo: f32 = 1.0e9
+    let hi: f32 = -1.0e9
+    for q in p { lo = min(lo, q.y); hi = max(hi, q.y) }
+    let many: u64 = 1048576
+    let k = f(many - 1) / max(hi - lo, 0.001)
+    let count = Vec.filled<u32>(many + 1, 0)
+    for q in p { let c = ((q.y - lo) * k).to_u64() + 1; count[c] = count[c] + 1 }
+    for i in 0..many { count[i + 1] = count[i + 1] + count[i] }
+    let out = Vec.filled<u32>(p.len(), 0)
+    for i in 0..p.len() {
+        let c = ((p[i].y - lo) * k).to_u64()
+        out[count[c].to_u64()] = i.to_u32()
+        count[c] = count[c] + 1
+    }
+    out
+}
+
+pub fn stained(v: Vein, q: Grain, s: V3, calm: f32, sea: f32) -> Vein {
+    let w = q.k
+    let quiet = 1.0 - 0.72 * calm
+    let speck = noise3(s.x * 0.95, s.y * 0.95, s.z * 0.95, 1221) * 0.6 + noise3(s.x * 2.3, s.y * 2.3, s.z * 2.3, 1222) * 0.55
+    let patch = cloud3(s, 0.017, 1231, 4)
+    let far = cloud3(s, 0.0075, 1235, 3)
+    let worn_off = 1.0 - 0.66 * step(0.04, 0.95, w.ridge + 0.16 * patch + 0.05 * speck)
+    let c = v.c
+    let honey = step(-0.16, 0.34, far + 0.35 * patch) * (0.55 + 0.45 * step(0.55, 0.15, w.rain))
+    c = c.per(v3(1.0, 1.0, 1.0).lerp(v3(0.90, 0.79, 0.61), honey * 0.74 * (1.0 - 0.45 * calm)))
+    let dry = step(0.46, 0.05, w.rain + 0.24 * patch) * step(0.98, 0.34, q.open + 0.25 * patch)
+    let soot = sat(dry * (0.62 + 1.0 * patch) + 0.34 * dry * speck) * worn_off * quiet
+    c = c.per(v3(1.0, 1.0, 1.0).lerp(v3(0.27, 0.235, 0.205), sat(soot * 1.3) * 0.90))
+    let crust = step(0.50, 0.74, dry * (0.72 + 0.9 * patch) + 0.20 * speck) * quiet
+    c = c.lerp(v3(0.062, 0.055, 0.052).mul(1.0 + 0.5 * speck), crust * 0.80)
+    let where_ = step(-0.10, 0.24, cloud3(s, 0.011, 1241, 3) + 0.15)
+    let thread = noise3(s.x * 0.24, s.y * 0.012, s.z * 0.24, 1245)
+    let run = step(0.36, 0.64, w.flow + 0.19 * thread + 0.08 * speck) * where_ * quiet
+    let wide_run = step(0.44, 0.74, w.soak + 0.12 * thread) * where_ * quiet
+    let green = step(0.0, 0.35, noise3(s.x * 0.014, s.y * 0.009, s.z * 0.014, 1246))
+    let dark = v3(0.225, 0.205, 0.185).lerp(v3(0.24, 0.27, 0.185), green * 0.7)
+    c = c.per(v3(1.0, 1.0, 1.0).lerp(dark, sat(run * 1.2) * 0.88 * (0.8 + 0.4 * speck)))
+    c = c.per(v3(1.0, 1.0, 1.0).lerp(v3(0.80, 0.70, 0.55), wide_run * 0.72))
+    let pits = step(0.36, 0.56, noise3(s.x * 0.62, s.y * 0.62, s.z * 0.62, 973)) * step(0.0, 0.34, noise3(s.x * 0.019, s.y * 0.019, s.z * 0.019, 1248)) * quiet
+    c = c.per(v3(1.0, 1.0, 1.0).lerp(v3(0.42, 0.38, 0.33), pits * 0.62))
+    let iron = step(0.20, 0.42, noise3(s.x * 0.05, s.y * 0.010, s.z * 0.05, 1251)) * step(0.30, 0.62, w.soak) * step(0.05, 0.34, noise3(s.x * 0.012, s.y * 0.012, s.z * 0.012, 1252)) * quiet
+    c = c.per(v3(1.0, 1.0, 1.0).lerp(v3(0.70, 0.45, 0.24), iron * 0.82))
+    let deep = step(0.12, 0.78, q.nook + 0.26 * patch + 0.10 * speck) * worn_off
+    let hollow = step(-0.05, -0.50, w.ridge + 0.06 * speck) * (1.0 - 0.5 * calm)
+    c = c.lerp(v3(0.205, 0.155, 0.110), max(deep * 0.88, hollow * 0.72) * (1.0 - 0.35 * calm))
+    if sea > 0.0 { c = grown_over(c, w, s, sea * quiet, patch + 0.45 * far, speck) }
+    let (l, kind) = lichen(s)
+    let lying = step(0.16, 0.40, w.rain + 0.12 * patch) * quiet
+    if l > 0.0 && lying > 0.0 {
+        let hue = if kind < 0.60 { v3(0.47, 0.475, 0.40) } else if kind < 0.86 { v3(0.15, 0.145, 0.13) } else { v3(0.62, 0.40, 0.11) }
+        c = c.lerp(hue, l * lying * (0.62 + 0.3 * speck))
+    }
+    if w.chip > 0.0 {
+        let around = (c.x + c.y + c.z) / 3.0
+        let sugar = noise3(s.x * 1.5, s.y * 1.5, s.z * 1.5, 1223)
+        let bare = v3(0.80, 0.755, 0.675).mul(0.50 + 0.52 * around).mul(1.0 + 0.16 * speck + 0.26 * sugar)
+        c = c.lerp(bare.lerp(v3(0.46, 0.39, 0.31), step(-0.14, 0.42, patch + 0.5 * speck) * 0.62), sat(w.chip * 1.5) * 0.66)
+        c = c.mul(1.0 + sat(w.chip) * (0.20 * speck - 0.34 * step(0.08, 0.66, q.nook)))
+        let big = facet(s, 5.4, 1411)
+        let small = facet(s, 2.1, 1413)
+        let (_, edge, who) = stand(s.mul(1.18), 1417)
+        let (_, edge2, who2) = stand(s.mul(0.52), 1419)
+        let grains = (unit(who) - 0.5) * 0.62 + (unit(who2) - 0.5) * 0.30 - 0.20 * step(0.16, 0.0, edge) - 0.16 * step(0.12, 0.0, edge2)
+        c = c.mul(1.0 + sat(w.chip * 1.4) * fit(0.12 + grains - 1.05 * (big + 0.10) - 0.42 * (small + 0.10), -0.66, 0.74))
+        let rim_ = sat(1.0 - abs(w.chip - 0.35) / 0.30)
+        c = c.lerp(v3(0.30, 0.245, 0.19), rim_ * (0.34 + 0.22 * speck))
+    }
+    c = c.lerp(v3(0.50, 0.36, 0.22).per(v.c), sat(w.seep) * 0.42)
+    c = c.lerp(v3(0.060, 0.045, 0.036), sat(w.crack) * 0.94)
+    c = c.lerp(v3(0.085, 0.060, 0.050), w.dirt * 0.90)
+    if w.tear > 0.0 { c = c.per(v3(1.0, 1.0, 1.0).lerp(v3(0.060, 0.050, 0.048), sat(w.tear * (1.05 + 0.50 * speck + 0.25 * thread)) * 0.96)) }
+    Vein { c: c.mul(1.0 + 0.035 * speck), dull: sat(max(max(max(soot, run), max(deep, hollow)), max(w.dirt, w.chip)) + 0.35 * step(0.2, 0.7, w.rain) + l * lying) }
+}
+fn grown_over(c: V3, w: Wear, s: V3, sea: f32, patch: f32, speck: f32) -> V3 {
+    let one = v3(1.0, 1.0, 1.0)
+    let film = step(-0.26, 0.40, patch + 0.22 * speck) * step(0.16, 0.66, w.rain + 0.10 * patch) * sea
+    let k = c.per(one.lerp(v3(0.53, 0.60, 0.36), film * 0.74))
+    let slime = step(-0.02, -0.42, w.ridge + 0.07 * speck) * sea * (1.0 - 0.80 * sat(w.chip * 1.5))
+    k = k.lerp(v3(0.105, 0.135, 0.070), slime * 0.58)
+    let run = step(0.40, 0.70, w.soak + 0.10 * noise3(s.x * 0.16, s.y * 0.02, s.z * 0.16, 1281)) * sea
+    k = k.per(one.lerp(v3(0.50, 0.56, 0.38), run * 0.55))
+    let field = cloud3(s, 0.030, 1271, 4) + 0.05 * speck
+    let where_ = step(-0.10, 0.22, noise3(s.x * 0.010, s.y * 0.010, s.z * 0.010, 1273))
+    let crust = step(0.20, 0.24, field) * where_ * sea
+    let rim = step(0.20, 0.23, field) * step(0.29, 0.24, field) * where_ * sea
+    k = k.lerp(v3(0.50, 0.27, 0.29).mul(1.0 + 0.22 * speck), crust * 0.46)
+    k = k.lerp(v3(0.80, 0.66, 0.64), rim * 0.42)
+    k
+}
+fn lichen(s: V3) -> (f32, f32) {
+    let size: f32 = 11.0
+    let warp = v3(noise3(s.x * 0.34, s.y * 0.34, s.z * 0.34, 1261), noise3(s.x * 0.34, s.y * 0.34, s.z * 0.34, 1262), noise3(s.x * 0.34, s.y * 0.34, s.z * 0.34, 1263)).mul(2.1)
+    let p = s.add(warp).mul(1.0 / size)
+    let colony = noise3(s.x * 0.022, s.y * 0.022, s.z * 0.022, 1264)
+    let best: f32 = 0.0
+    let kind: f32 = 0.0
+    for dz in 0..2 { for dy in 0..2 { for dx in 0..2 {
+        let cx = floor(p.x - 0.5) + f(dx)
+        let cy = floor(p.y - 0.5) + f(dy)
+        let cz = floor(p.z - 0.5) + f(dz)
+        let h = hash(cell(cx) ^ hash(cell(cy) ^ hash(cell(cz) ^ 1265)))
+        if unit(h) > 0.16 + 0.62 * step(0.02, 0.42, colony) { continue }
+        let o = v3(cx + 0.5 + sway(hash(h + 1)) * 0.36, cy + 0.5 + sway(hash(h + 2)) * 0.36, cz + 0.5 + sway(hash(h + 3)) * 0.36)
+        let r = 0.10 + 0.27 * unit(hash(h + 4)) * unit(hash(h + 5))
+        let d = p.sub(o).len()
+        let a = step(r, r * 0.72, d) * (0.62 + 0.38 * step(r * 0.2, r * 0.8, d))
+        if a > best { best = a; kind = unit(hash(h + 6)) }
+    } } }
+    (best, kind)
+}

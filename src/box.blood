@@ -1,0 +1,77 @@
+namespace doodle
+
+pub const CRAYON: u32 = 0
+pub const PEN: u32 = 2
+pub const PASTEL: u32 = 3
+pub const CHALK: u32 = 4
+pub const PIN: u32 = 5
+pub const BLADE: u32 = 6
+pub const PALM: u32 = 7
+pub const FIX: u32 = 8
+pub const PASTE: u32 = 9
+
+@derive(Copy)
+pub struct Stick {
+    pub kind: u32
+    pub color: V3
+    pub wide: f32
+    pub press: f32 = 0.8
+    pub shake: f32 = 1.0
+    pub land: f32 = 7.0
+    pub lift: f32 = 14.0
+}
+pub fn crayon(color: V3, wide: f32) -> Stick { Stick { kind: CRAYON, color, wide } }
+pub fn pen(color: V3, wide: f32) -> Stick { Stick { kind: PEN, color, wide, press: 0.9 } }
+pub fn pastel(color: V3, wide: f32) -> Stick { Stick { kind: PASTEL, color, wide, press: 0.85 } }
+pub fn chalk(color: V3, wide: f32) -> Stick { Stick { kind: CHALK, color, wide, press: 0.8 } }
+pub fn blade(wide: f32) -> Stick { Stick { kind: BLADE, color: V3 {}, wide, press: 0.95, land: 3.0, lift: 8.0 } }
+
+pub fn Stick.wider(s: Stick, wide: f32) -> Stick { Stick { wide, ..s } }
+pub fn Stick.hard(s: Stick, press: f32) -> Stick { Stick { press, ..s } }
+pub fn Stick.blunt(s: Stick) -> Stick { Stick { land: 2.0, lift: 3.0, ..s } }
+pub fn Stick.flick(s: Stick, lift: f32) -> Stick { Stick { land: 2.0, lift, ..s } }
+
+pub fn soot() -> V3 { paint(36.0, 33.0, 35.0) }
+pub fn oxblood() -> V3 { paint(112.0, 22.0, 34.0) }
+pub fn crimson() -> V3 { paint(182.0, 26.0, 42.0) }
+pub fn vermilion() -> V3 { paint(220.0, 54.0, 36.0) }
+pub fn blush() -> V3 { paint(233.0, 176.0, 160.0) }
+pub fn midnight() -> V3 { paint(34.0, 42.0, 98.0) }
+pub fn ultra() -> V3 { paint(40.0, 70.0, 166.0) }
+pub fn lilac() -> V3 { paint(142.0, 134.0, 198.0) }
+pub fn fir() -> V3 { paint(30.0, 74.0, 58.0) }
+pub fn ochre() -> V3 { paint(224.0, 164.0, 50.0) }
+pub fn lemon() -> V3 { paint(243.0, 214.0, 104.0) }
+pub fn umber() -> V3 { paint(104.0, 62.0, 42.0) }
+pub fn bone() -> V3 { paint(252.0, 247.0, 234.0) }
+
+@derive(Copy)
+pub struct Feel {
+    pub reach: f32 = 1.35
+    pub core: f32 = 0.72
+    pub rough: f32 = 0.24
+    pub rags: f32 = 0.42
+    pub grain: f32 = 0.34
+    pub fine: f32 = 0.18
+    pub streak: f32 = 0.16
+    pub skip: f32 = 0.22
+    pub need: f32 = 0.38
+    pub soft: f32 = 0.36
+    pub body: f32 = 0.93
+    pub speck: f32 = 0.10
+    pub clear: f32 = 0.13
+    pub wax: f32 = 0.35
+}
+
+pub fn feel(kind: u32) -> Feel {
+    match kind {
+        1 => Feel { reach: 1.3, core: 0.15, rough: 0.20, rags: 0.9, grain: 0.42, fine: 0.36, streak: 0.10, skip: 0.10, need: 0.34, soft: 0.52, body: 0.88, speck: 0.16, clear: 0.34, wax: 0.12 }
+        2 => Feel { reach: 1.3, core: 0.48, rough: 0.26, rags: 0.62, grain: 0.30, fine: 0.22, streak: 0.10, skip: 0.20, need: 0.31, soft: 0.30, body: 0.96, speck: 0.12, clear: 0.10, wax: 0.05 }
+        3 => Feel { reach: 1.4, core: 0.78, rough: 0.30, rags: 0.30, grain: 0.36, fine: 0.14, streak: 0.24, skip: 0.36, need: 0.36, soft: 0.26, body: 0.95, speck: 0.10, clear: 0.08, wax: 0.6 }
+        4 => Feel { reach: 1.4, core: 0.40, rough: 0.26, rags: 0.6, grain: 0.44, fine: 0.26, streak: 0.14, skip: 0.16, need: 0.36, soft: 0.55, body: 0.88, speck: 0.10, clear: 0.05, wax: 0.1 }
+        5 => Feel { reach: 1.7, core: 0.70, rough: 0.18, rags: 0.6, grain: 0.12, fine: 0.12, streak: 0.18, skip: 0.16, need: 0.26, soft: 0.24, body: 0.92, speck: 0.08, clear: 0.0, wax: 0.0 }
+        6 => Feel { reach: 1.7, core: 0.70, rough: 0.20, rags: 0.6, grain: 0.14, fine: 0.10, streak: 0.16, skip: 0.18, need: 0.26, soft: 0.26, body: 0.95, speck: 0.05, clear: 0.0, wax: 0.0 }
+        7 => Feel { reach: 1.2, core: 0.05, rough: 0.12, rags: 0.05, grain: 0.30, fine: 0.10, streak: 0.42, skip: 0.10, need: 0.20, soft: 1.3, body: 0.22, speck: 0.04, clear: 0.5, wax: 0.0 }
+        _ => Feel {}
+    }
+}

@@ -1,0 +1,167 @@
+namespace doodle
+
+@derive(Copy)
+pub struct Touch { pub x: f32, pub y: f32, pub w: f32, pub p: f32 }
+
+@derive(Copy)
+pub struct Mark { pub from: u32, pub count: u32, pub kind: u32, pub color: V3, pub seed: u32 }
+
+@derive(Copy)
+pub struct Place { pub x: V2 = V2 { x: 1.0 }, pub y: V2 = V2 { y: 1.0 }, pub o: V2 = V2 {} }
+pub fn Place.of(p: Place, q: V2) -> V2 { p.o.go(p.x, q.x).go(p.y, q.y) }
+pub fn Place.then(p: Place, q: Place) -> Place {
+    Place { x: p.x.mul(q.x.x).go(p.y, q.x.y), y: p.x.mul(q.y.x).go(p.y, q.y.y), o: p.of(q.o) }
+}
+pub fn put(x: f32, y: f32, size: f32, turn: f32) -> Place {
+    Place { x: v2(cos(turn) * size, sin(turn) * size), y: v2(-sin(turn) * size, cos(turn) * size), o: v2(x, y) }
+}
+pub fn put_back(x: f32, y: f32, size: f32, turn: f32) -> Place {
+    let p = put(x, y, size, turn)
+    Place { x: p.x.mul(-1.0), ..p }
+}
+
+pub struct Pad {
+    pub touches: Vec<Touch>
+    pub marks: Vec<Mark>
+    pub luck: Dice
+    pub keep: Vec<f32>
+    pub depth: f32
+    pub at: Place
+    pub cut: Cut
+    pub paper: V3
+}
+
+pub const KEEP_W: u64 = 1200
+pub const KEEP_H: u64 = 1600
+pub const FAR: f32 = 1000.0
+
+pub fn Pad.new(seed: u32) -> Pad {
+    Pad { touches: [], marks: [], luck: dice(seed), keep: Vec.filled<f32>(KEEP_W * KEEP_H, FAR), depth: 0.0, at: Place {}, cut: Cut.none(), paper: cream() }
+}
+
+@inline
+pub fn Pad.taken(k: Pad, x: f32, y: f32) -> bool {
+    if x < 0.0 || y < 0.0 || x >= WIDE || y >= HIGH { return false }
+    k.keep[y.to_u64() * KEEP_W + x.to_u64()] < k.depth
+}
+
+pub fn Pad.reserve(mut k: Pad, shape: [V2], depth: f32) {
+    let y0 = HIGH
+    let y1: f32 = 0.0
+    for q in shape {
+        y0 = min(y0, q.y)
+        y1 = max(y1, q.y)
+    }
+    let a = max(floor(y0), 0.0).to_u64()
+    let b = min(max(y1 + 1.0, 0.0), HIGH).to_u64()
+    for row in a..b {
+        let cuts = crossings(shape, f(row) + 0.5)
+        let i: u64 = 0
+        while i + 1 < cuts.len() {
+            let from = min(max(cuts[i], 0.0), WIDE).to_u64()
+            let to = min(max(cuts[i + 1], 0.0), WIDE).to_u64()
+            for x in from..to {
+                let at = row * KEEP_W + x
+                if depth < k.keep[at] { k.keep[at] = depth }
+            }
+            i += 2
+        }
+    }
+}
+
+pub fn crossings(shape: [V2], y: f32) -> Vec<f32> {
+    let cuts: Vec<f32> = []
+    let n = shape.len()
+    for i in 0..n {
+        let a = shape[i]
+        let b = shape[if i + 1 < n { i + 1 } else { 0 }]
+        if (a.y <= y) != (b.y <= y) { cuts.push(a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)) }
+    }
+    for i in 1..umax(cuts.len(), 1) {
+        let v = cuts[i]
+        let j = i
+        while j > 0 && cuts[j - 1] > v {
+            cuts[j] = cuts[j - 1]
+            j -= 1
+        }
+        cuts[j] = v
+    }
+    cuts
+}
+
+pub fn Pad.paste(mut k: Pad) { k.marks.push(Mark { from: 0, count: 0, kind: PASTE, color: V3 {}, seed: 0 }) }
+
+pub fn Pad.run(mut k: Pad, path: [V2], s: Stick) {
+    let n = path.len()
+    if n < 2 { return }
+    let total: f32 = 0.0
+    for i in 1..n { total += path[i].sub(path[i - 1]).len() }
+    let seed = k.luck.seed()
+    let sx = k.luck.miss(2.6)
+    let sy = k.luck.miss(2.6)
+    let land = min(s.land, total * 0.3)
+    let lift = min(s.lift, total * 0.45)
+    let far: f32 = 0.0
+    let from = k.touches.len()
+    for i in 0..n {
+        let q = path[i]
+        if i > 0 { far += q.sub(path[i - 1]).len() }
+        let hidden = k.taken(q.x + sx + noise1(far * 0.05, seed) * 2.0, q.y + sy)
+        if hidden {
+            k.close(mut from, s, seed)
+            continue
+        }
+        let a = sat(far / max(land, 0.01))
+        let b = sat((total - far) / max(lift, 0.01))
+        let ends = min(0.42 + 0.58 * sqrt(a), 0.22 + 0.78 * sqrt(b))
+        let lean = 1.0 + noise1(far * 0.021 + 3.1, seed) * 0.26 + noise1(far * 0.09, seed + 5) * 0.10
+        let p = s.press * ends * lean
+        k.touches.push(Touch { x: q.x, y: q.y, w: s.wide * (0.62 + 0.38 * ends) * (0.90 + 0.16 * lean - 0.06), p })
+    }
+    k.close(mut from, s, seed)
+}
+fn Pad.close(mut k: Pad, mut from: u64, s: Stick, seed: u32) {
+    let count = k.touches.len() - from
+    if count >= 2 {
+        k.marks.push(Mark { from: from.to_u32(), count: count.to_u32(), kind: s.kind, color: s.color, seed })
+    } else if count == 1 {
+        k.touches.truncate(from)
+    }
+    from = k.touches.len()
+}
+
+pub fn Pad.keep_stone(mut k: Pad, depth: f32, margin: u64) {
+    let hit = Vec.filled<bool>(KEEP_W * KEEP_H, false)
+    for y in 0..KEEP_H { for x in 0..KEEP_W { hit[y * KEEP_W + x] = k.cut.solid(f(x) + 0.5, f(y) + 0.5) > 0.3 } }
+    for y in 0..KEEP_H {
+        let last: u64 = 100000
+        for x in 0..KEEP_W {
+            if hit[y * KEEP_W + x] { last = 0 } else { last += 1 }
+            if last <= margin { k.hold(x, y, depth) }
+        }
+        last = 100000
+        for i in 0..KEEP_W {
+            let x = KEEP_W - 1 - i
+            if hit[y * KEEP_W + x] { last = 0 } else { last += 1 }
+            if last <= margin { k.hold(x, y, depth) }
+        }
+    }
+    for x in 0..KEEP_W {
+        let last: u64 = 100000
+        for y in 0..KEEP_H {
+            if hit[y * KEEP_W + x] { last = 0 } else { last += 1 }
+            if last <= margin { k.hold(x, y, depth) }
+        }
+        last = 100000
+        for i in 0..KEEP_H {
+            let y = KEEP_H - 1 - i
+            if hit[y * KEEP_W + x] { last = 0 } else { last += 1 }
+            if last <= margin { k.hold(x, y, depth) }
+        }
+    }
+}
+@inline
+fn Pad.hold(mut k: Pad, x: u64, y: u64, depth: f32) {
+    let at = y * KEEP_W + x
+    if depth < k.keep[at] { k.keep[at] = depth }
+}

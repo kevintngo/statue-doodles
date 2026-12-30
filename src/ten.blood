@@ -1,0 +1,175 @@
+namespace doodle
+
+fn Pad.fang(mut k: Pad, root: V2, tip: V2, wide: f32) {
+    let u = tip.sub(root).norm()
+    let v = u.side()
+    let long = tip.sub(root).len()
+    let one = curve([Knot { p: root.go(v, -wide), hard: true }, Knot { p: root.go(v, -wide * 0.72).go(u, long * 0.45), hard: false }, Knot { p: tip, hard: true }, Knot { p: root.go(v, wide * 0.95).go(u, long * 0.40), hard: false }, Knot { p: root.go(v, wide), hard: true }], true)
+    k.claim(one)
+    let turn = std.f32.atan2(u.y, u.x)
+    k.scrub([one.clone()], chalk(bone(), fit(wide * 0.6, 3.2, 7.0)).hard(1.0), Rub { turn, gap: 0.40, rag: 0.2 })
+    k.trace(smooth([root.go(v, wide * 0.5).go(u, long * 0.06), root.go(v, wide * 0.42).go(u, long * 0.42), root.go(v, wide * 0.10).go(u, long * 0.80)]), pen(violet(), fit(wide * 0.18, 1.8, 3.4)))
+    k.trace(smooth([root.go(v, wide * 0.74).go(u, long * 0.04), root.go(v, wide * 0.62).go(u, long * 0.30), root.go(v, wide * 0.36).go(u, long * 0.58)]), pen(soot(), fit(wide * 0.12, 1.6, 2.6)))
+    k.sketch_ring(one, crayon(soot(), fit(wide * 0.26, 2.4, 4.4)).hard(1.0))
+}
+
+fn Pad.wolf_teeth(mut k: Pad, at: Place) {
+    let home = k.at
+    k.at = home.then(at)
+    let g = k.at
+    k.depth = 4.0
+    k.fang(g.of(v2(462.0, -300.0)), g.of(v2(478.0, -176.0)), 19.0)
+    k.fang(g.of(v2(440.0, 297.0)), g.of(v2(462.0, 186.0)), 17.0)
+    k.depth = 4.2
+    for q in [(510.0f32, -305.0f32, 512.0f32, -258.0f32, 9.0f32), (534.0, -302.0, 532.0, -262.0, 8.0), (478.0, 303.0, 482.0, 262.0, 8.0), (400.0, -282.0, 414.0, -238.0, 11.0), (366.0, -264.0, 384.0, -216.0, 12.0), (330.0, -240.0, 352.0, -190.0, 13.0), (380.0, 272.0, 396.0, 226.0, 11.0), (346.0, 252.0, 366.0, 204.0, 12.0), (310.0, 222.0, 332.0, 176.0, 12.0)] { k.fang(g.of(v2(q.0, q.1)), g.of(v2(q.2, q.3)), q.4) }
+    k.at = home
+}
+
+fn Pad.moon_wolf(mut k: Pad, at: Place) {
+    let home = k.at
+    k.at = home.then(at)
+    let own = k.at
+    let ink = crayon(soot(), 5.4).hard(1.0)
+    let d = k.depth
+    let fl = k.flows([(600.0, -430.0, -1.0, 0.04), (430.0, -410.0, -1.0, 0.04), (300.0, -370.0, -1.0, 0.08), (180.0, -400.0, -1.0, 0.02), (60.0, -380.0, -1.0, 0.10), (40.0, -200.0, -1.0, 0.18), (-60.0, -330.0, -1.0, -0.16), (-60.0, -80.0, -1.0, 0.16), (-30.0, 90.0, -0.90, 0.44), (-180.0, 230.0, -0.86, 0.52), (-200.0, 0.0, -1.0, 0.06), (-200.0, -300.0, -1.0, -0.24), (-420.0, -390.0, -1.0, -0.20), (-420.0, 0.0, -1.0, 0.02), (-420.0, 420.0, -0.96, 0.30), (440.0, 360.0, -0.94, -0.30), (300.0, 310.0, -0.86, -0.46), (160.0, 230.0, -0.90, -0.30), (-620.0, 0.0, -1.0, 0.0)])
+    k.depth = d - 0.6
+    let nose = k.area("572,-452! 606,-458 636,-440 650,-408 640,-376 612,-366 588,-384 576,-416")
+    k.mass(nose[0], 0.3)
+    k.scrub(nose, crayon(soot(), 6.0).hard(1.0), Rub { turn: 1.3, gap: 0.46, rag: 0.2 })
+    k.sketch_ring(nose[0], ink)
+    k.line("594,-446 618,-444 636,-424", chalk(mist(), 6.0).hard(1.0))
+    k.line("642,-398! 624,-392 616,-408 626,-420", chalk(mist(), 3.6).hard(1.0))
+    k.line("612,-368! 596,-356 586,-334", blade(3.4))
+    k.depth = d - 0.4
+    let near_ear = k.area("-4,-376! -48,-438 -118,-498 -204,-548 -284,-574! -262,-500 -222,-420 -168,-352 -120,-326!")
+    let ear_way = k.flows([(-120.0, -440.0, -0.84, -0.54), (-240.0, -550.0, -0.9, -0.42)])
+    k.mass(near_ear[0], 0.9)
+    k.sketch_ring(near_ear[0], ink)
+    k.ragged(near_ear[0], ear_way, 0.1, 9.0, 14.0, 30.0, crayon(soot(), 4.6).hard(1.0))
+    k.depth = d - 0.45
+    let inner = k.area("-46,-390! -92,-444 -158,-496 -240,-542! -214,-484 -172,-420 -118,-362")
+    k.scrub(inner, crayon(violet(), 6.0).hard(1.0), Rub { turn: 0.8, gap: 0.66, rag: 0.4 })
+    k.tufts(inner, ear_way, 22.0, 34.0, 1.0, chalk(mist(), 3.0).hard(0.98))
+    k.depth = d + 0.4
+    let far_ear = k.area("84,-424! 48,-486 -14,-536 -88,-572 -150,-588! -140,-538 -110,-486 -60,-430 -30,-380!")
+    k.mass(far_ear[0], 0.9)
+    k.sketch_ring(far_ear[0], ink)
+    k.ragged(far_ear[0], ear_way, 0.1, 9.0, 14.0, 30.0, crayon(soot(), 4.6).hard(1.0))
+    k.trace(piece(far_ear[0], 0.02, 0.42), chalk(mist(), 3.4).hard(1.0))
+    k.depth = d
+    let head = k.area("0,0! 60,-38 160,-104 260,-176 343,-250 415,-288 493,-306 556,-302! 590,-322 612,-356 616,-420 590,-456! 520,-452 430,-430 340,-406 268,-388 216,-392 168,-420 110,-436 50,-420 -30,-384! -110,-360 -200,-372 -330,-410 -470,-440 -640,-470! -640,500! -440,470 -330,440 -230,372 -160,300 -90,240 -10,206! 90,216 170,264 260,320 350,364 430,384 484,378 510,346 502,316! 470,303 415,291 343,253 250,168 150,98 60,38")
+    k.mass(head[0], -0.4)
+    let maw = k.area("10,0! 90,-52 190,-122 290,-206 343,-250! 330,-160 306,-60 304,40 330,160 343,252! 270,190 180,120 90,54")
+    k.depth = d + 0.6
+    let deep = [grown(maw[0], 11.0)]
+    k.claim(deep[0])
+    k.scrub(deep, crayon(grape(), 9.0).hard(1.0), Rub { turn: 0.9, gap: 0.6, rag: 0.4 })
+    k.scrub(deep, crayon(soot(), 7.0).hard(0.9), Rub { turn: 0.2, gap: 1.1, rag: 0.6 })
+    k.depth = d + 0.5
+    let tongue = k.area("12,12! 80,-6 150,-10 210,18 262,74 300,150 330,214! 300,226 244,178 190,126 120,82 50,40")
+    k.claim(tongue[0])
+    k.at = Place {}
+    k.pattern(tongue, Print { kind: SCALES, ground: violet(), figure: mist(), accent: pale_gold(), size: 19.0, turn: -0.9, full: 1.0 })
+    k.sketch_ring(tongue[0], crayon(soot(), 4.4).hard(1.0))
+    k.at = own
+    k.line("40,16 110,20 176,54 236,108 286,170", crayon(grape(), 4.0).hard(1.0))
+    k.depth = d - 0.2
+    let soft = chalk(mist(), 3.6).hard(1.0)
+    for one in ["20,-28 110,-92 220,-164 320,-250 410,-304 500,-324 560,-316", "24,36 110,88 210,160 300,238 390,302 484,326"] { k.line(one, chalk(violet(), 10.0).hard(1.0)); k.line(one, soft) }
+    k.depth = d
+    let hair = crayon(soot(), 5.8).hard(1.0)
+    k.ragged(k.path("-120,-360 -200,-372 -330,-410 -470,-440 -560,-456"), fl, 0.42, 7.0, 50.0, 116.0, hair)
+    k.ragged(k.path("-540,484 -440,470 -330,440 -230,372 -160,300 -90,240 -10,206"), fl, -0.50, 7.0, 60.0, 130.0, hair)
+    k.ragged(k.path("-10,206 90,216 170,264 260,320 350,364 430,384"), fl, -0.34, 8.0, 20.0, 44.0, crayon(soot(), 4.8).hard(1.0))
+    k.ragged(k.path("168,-420 110,-436 50,-420 -20,-388"), fl, 0.40, 8.0, 24.0, 52.0, crayon(soot(), 4.8).hard(1.0))
+    k.ragged(k.path("560,-458 520,-452 430,-430 340,-406 268,-388 216,-392"), fl, 0.20, 10.0, 12.0, 26.0, crayon(soot(), 4.2).hard(1.0))
+    k.sketch(k.path("216,-392 268,-388 340,-406 430,-430 520,-452 590,-456"), ink)
+    k.sketch(k.path("430,384 484,378 510,346 502,316 470,303"), ink)
+    let light = k.area("30,-410! 110,-428 168,-410 216,-382 268,-378 340,-396 430,-420 520,-442 570,-440 560,-400 440,-376 340,-350 250,-330 200,-340 150,-350 40,-350 -60,-330 -180,-340 -300,-360 -420,-390 -420,-330 -260,-280 -120,-270 -20,-270 20,-340")
+    k.tufts(light, fl, 25.0, 34.0, 0.80, chalk(bone(), 3.4).hard(1.0))
+    let cheek = k.area("60,-70! 180,-150 280,-226 360,-290 470,-330 560,-340 440,-366 330,-340 230,-316 200,-230 90,-210 0,-240 -120,-250 -260,-250 -300,-140 -190,-60 -60,-30")
+    k.tufts(cheek, fl, 32.0, 44.0, 0.66, blade(3.0).hard(0.98))
+    k.tufts(cheek, fl, 52.0, 48.0, 0.50, chalk(mist(), 3.2).hard(1.0))
+    let jaw = k.area("60,64! 150,132 250,200 340,284 420,322 484,342 450,366 350,346 260,302 170,248 90,206 0,196 -100,236 -200,320 -260,330 -220,200 -120,90 -20,40")
+    k.tufts(jaw, fl, 30.0, 38.0, 0.60, blade(2.9).hard(0.98))
+    k.tufts(jaw, fl, 48.0, 42.0, 0.46, chalk(mist(), 3.0).hard(1.0))
+    for one in ["250,-368 300,-366 352,-384", "262,-346 330,-350 400,-374", "286,-322 360,-330 430,-356", "330,-296 390,-312 460,-344"] { k.line(one, chalk(bone(), 4.0).hard(1.0)) }
+    for q in [(470.0f32, -346.0f32), (500.0, -356.0), (492.0, -336.0), (526.0, -344.0), (526.0, -366.0), (554.0, -354.0)] { k.dot(v2(q.0, q.1), chalk(bone(), 6.4).hard(1.0)) }
+    k.depth = d - 0.3
+    let rim = k.area("20,-262! 50,-318 120,-346 196,-306! 160,-256 90,-236")
+    k.scrub(rim, crayon(soot(), 6.0).hard(1.0), Rub { turn: 0.2, gap: 0.42, rag: 0.2 })
+    let ball_ = k.area("40,-268! 72,-312 124,-326 176,-302! 142,-264 92,-250")
+    k.scrub(ball_, crayon(pale_gold(), 6.0).hard(1.0), Rub { turn: 0.6, gap: 0.40, rag: 0.1 })
+    k.scrub(k.area("76,-254 100,-318 168,-304 142,-262"), crayon(gilt(), 4.6).hard(0.9), Rub { turn: 1.0, gap: 0.9, rag: 0.1 })
+    let pupil = own.of(v2(112.0, -290.0))
+    k.at = Place {}
+    k.scrub([blob(pupil, 17.0, 20.0, 0.0, 0.05, 5)], crayon(soot(), 5.0).hard(1.0), Rub { turn: 1.4, gap: 0.40, rag: 0.0 })
+    for i in 0..13 { let a = f(i) / 13.0 * TAU; k.tick(pupil.add(aim(a, 22.0)), pupil.add(aim(a, 30.0 + (if i % 2 == 0 { 5.0 } else { 0.0 }))), pen(rust(), 2.4)) }
+    k.at = own
+    k.sketch_ring(ball_[0], crayon(soot(), 5.0).hard(1.0))
+    k.dot(v2(122.0, -298.0), chalk(bone(), 9.0).hard(1.0))
+    for one in ["6,-262 48,-330 126,-360 214,-312", "16,-246 84,-222 156,-240 206,-288"] { k.line(one, chalk(bone(), 4.4).hard(1.0)) }
+    k.line("30,-352 104,-382 178,-364 238,-318", chalk(bone(), 7.0).hard(1.0))
+    k.line("52,-334 116,-362 178,-346 226,-312", crayon(soot(), 9.0).hard(1.0))
+    k.depth = d - 0.2
+    let night: Vec<(f32, f32, f32)> = [(-280.0, -230.0, 34.0), (-310.0, 200.0, 30.0), (-230.0, 60.0, 18.0), (-330.0, -40.0, 27.0), (-210.0, -110.0, 15.0), (-190.0, 200.0, 20.0), (-340.0, 330.0, 22.0), (-130.0, 20.0, 14.0), (-350.0, 90.0, 14.0), (-340.0, -320.0, 16.0), (-250.0, -20.0, 12.0), (-240.0, 280.0, 13.0), (-300.0, 270.0, 12.0), (-270.0, -140.0, 12.0), (-190.0, -210.0, 13.0), (-360.0, -170.0, 15.0), (-70.0, 130.0, 13.0), (-270.0, 130.0, 13.0)]
+    for q in night {
+        let c = own.of(v2(q.0, q.1))
+        k.at = Place {}
+        if q.2 > 19.0 {
+            for i in 0..8 { let a = f(i) / 8.0 * TAU + 0.2; k.tick(c.add(aim(a, q.2 * 0.16)), c.add(aim(a, q.2 * (if i % 2 == 0 { 1.25 } else { 0.62 }))), chalk(if i % 2 == 0 { bone() } else { pale_gold() }, 4.0).hard(1.0)) }
+            k.dot(c, chalk(pale_gold(), 11.0).hard(1.0))
+        } else { k.star(c, q.2, 4, chalk(if k.luck.often(0.5) { bone() } else { pale_gold() }, 3.2).hard(1.0)) }
+        k.at = own
+    }
+    let sky = k.area("-120,-200 -260,-300 -400,-380 -420,-150 -400,0 -430,200 -410,400 -260,330 -120,190 -60,60 -120,-60")
+    k.at = Place {}
+    let (lo, hi) = box_of(sky)
+    for _ in 0..330 { let q = v2(k.luck.span(lo.x, hi.x), k.luck.span(lo.y, hi.y)); if inside(sky, q) { k.dot(q, chalk(if k.luck.often(0.7) { bone() } else { pale_gold() }, k.luck.span(2.8, 6.0)).hard(1.0)) } }
+    k.at = home
+}
+
+fn Pad.upon_the_moon(mut k: Pad) {
+    k.luck = dice(5057)
+    k.at = Place {}
+    k.wolf_teeth(put(590.0, 1080.0, 1.0, -PI * 0.5))
+    let crew: [(f32, f32, f32, bool, u32); 6] = [(470.0, 322.0, 0.92, false, LAMP), (610.0, 272.0, 0.86, false, PULL), (398.0, 452.0, 0.84, false, PICK), (752.0, 344.0, 0.84, true, PICK), (560.0, 560.0, 0.80, false, LAMP), (676.0, 284.0, 0.80, true, LOAD)]
+    let i: u64 = 0
+    for q in crew { k.depth = 3.0 + 0.01 * f(i); k.folk(if q.3 { put_back(q.0, q.1, q.2, 0.0) } else { put(q.0, q.1, q.2, 0.0) }, q.4, if i % 2 == 0 { grape() } else { rust() }, soot(), pale_gold()); i += 1 }
+}
+
+pub fn the_bitten_moon(move cut: Cut) -> Pad {
+    let k = Pad.new(97)
+    k.paper = paper_of(10)
+    k.cut = move cut
+    k.keep_stone(10.0, 3)
+    let marks = k.marks.len()
+    let touches = k.touches.len()
+    k.upon_the_moon()
+    k.marks.truncate(marks)
+    k.touches.truncate(touches)
+    k.luck = dice(9701)
+    k.at = Place {}
+    let front: [(f32, f32, f32); 9] = [(284.0, 1616.0, 170.0), (374.0, 1622.0, 124.0), (456.0, 1614.0, 196.0), (548.0, 1622.0, 132.0), (640.0, 1614.0, 206.0), (724.0, 1622.0, 128.0), (806.0, 1614.0, 182.0), (890.0, 1620.0, 140.0), (208.0, 1622.0, 128.0)]
+    for i in 0..front.len() { let q = front[i]; k.depth = 7.0 + 0.05 * f(i % 3); k.pine(v2(q.0, q.1), q.2, violet(), grape(), bone()) }
+    let woods: [(f32, f32, f32); 9] = [(48.0, 1612.0, 372.0), (142.0, 1618.0, 250.0), (96.0, 1624.0, 150.0), (1152.0, 1612.0, 420.0), (1052.0, 1618.0, 290.0), (1104.0, 1624.0, 168.0), (972.0, 1616.0, 226.0), (12.0, 1622.0, 190.0), (1192.0, 1624.0, 200.0)]
+    for i in 0..woods.len() { let q = woods[i]; k.depth = 8.0 + 0.05 * f(i); k.pine(v2(q.0, q.1), q.2, ultra(), soot(), bone()) }
+    let wood = crayon(soot(), 5.0).hard(1.0)
+    for q in [(106.0f32, 1000.0f32, 0.92f32, 0.02f32), (112.0, 700.0, 0.86, 0.02)] { k.depth = 28.0; k.folk(put(q.0, q.1, q.2, q.3), CLIMB, if q.1 < 800.0 { violet() } else { rust() }, soot(), pale_gold()) }
+    k.depth = 29.0
+    k.ladder(v2(112.0, 1600.0), v2(124.0, 470.0), 44.0, wood)
+    k.depth = 6.0
+    k.folk(put(1012.0, 1180.0, 0.92, -0.06), CLIMB, rust(), soot(), pale_gold())
+    k.depth = 6.6
+    k.ladder(v2(1040.0, 1600.0), v2(960.0, 640.0), 42.0, wood)
+    k.depth = 20.0
+    k.moon_wolf(put(590.0, 1080.0, 1.0, -PI * 0.5))
+    k.depth = 44.0
+    k.trails(v2(590.0, 560.0), 348.0, 1010.0, 23.0, [bone(), bone(), pale_gold(), violet(), bone(), soot(), bone(), grape()], 4.6)
+    k.depth = 60.0
+    k.strew(Strew { least: 4.0, most: 13.0, count: 40 }, [A_STAR, BIG_STAR, A_STAR], [bone(), pale_gold()])
+    k.paste()
+    k.upon_the_moon()
+    k.depth = 0.0
+    k
+}

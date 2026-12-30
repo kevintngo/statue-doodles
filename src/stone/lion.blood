@@ -1,0 +1,235 @@
+namespace doodle
+
+@inline(always) fn egg(q: V3, c: V3, r: V3) -> f32 {
+    let e = q.sub(c)
+    let k0 = v3(e.x / r.x, e.y / r.y, e.z / r.z).len()
+    let k1 = v3(e.x / (r.x * r.x), e.y / (r.y * r.y), e.z / (r.z * r.z)).len()
+    if k1 < 0.00001 { -min(r.x, min(r.y, r.z)) } else { k0 * (k0 - 1.0) / k1 }
+}
+@inline(always) fn bar(q: V3, a: V3, ra: f32, b: V3, rb: f32) -> f32 {
+    let ba = b.sub(a)
+    let pa = q.sub(a)
+    let h = sat(pa.dot(ba) / max(ba.dot(ba), 0.000001))
+    pa.go(ba, -h).len() - (ra + (rb - ra) * h)
+}
+
+const RING_AT: f32 = 188.0
+const RING_R: f32 = 90.0
+fn ring_z(y: f32) -> f32 { 27.0 + (y - 98.0) * 0.14 }
+
+fn lion_face(p: V3) -> f32 {
+    let q = v3(sqrt(p.x * p.x + 0.4), p.y, p.z)
+    let d = egg(q, v3(0.0, -16.0, -22.0), v3(75.0, 64.0, 50.0))
+    d = smin(d, egg(q, v3(19.0, -40.0, 12.0), v3(24.0, 28.0, 18.0)), 14.0)
+    d = smin(d, egg(q, v3(51.0, 20.0, -2.0), v3(28.0, 28.0, 27.0)), 16.0)
+    d = smin(d, egg(q, v3(34.0, 58.0, 10.0), v3(31.0, 42.0, 32.0)), 18.0)
+    d = smin(d, bar(q, v3(10.5, -22.0, 19.0), 12.5, v3(12.0, 56.0, 57.0), 14.0), 8.0)
+    d = smin(d, egg(q, v3(0.0, 96.0, 18.0), v3(50.0, 30.0, 34.0)), 10.0)
+    d = smin(d, egg(q, v3(0.0, 117.0, 40.0), v3(27.0, 14.0, 24.0)), 9.0)
+    let lip = egg(q, v3(22.5, 79.0, 49.0), v3(28.0, 21.0, 27.0))
+    lip = smax(lip, -(bar(q, v3(0.0, 78.0, 81.0), 1.8, v3(0.0, 97.0, 77.0), 2.4)), 3.4)
+    let mouth = min(bar(q, v3(0.0, 98.0, 80.0), 2.8, v3(22.0, 104.0, 74.0), 4.4), bar(q, v3(22.0, 104.0, 74.0), 4.4, v3(58.0, 100.0, 34.0), 9.0))
+    d = smax(d, -mouth, 5.0)
+    d = smin(d, lip, 5.0)
+    d = smax(d, -mouth, 1.6)
+    let brow = min(bar(q, v3(15.0, -3.0, 36.0), 9.0, v3(37.0, -17.0, 34.0), 9.4), bar(q, v3(37.0, -17.0, 34.0), 9.4, v3(68.0, -19.0, 6.0), 5.4))
+    d = smin(d, brow, 9.0)
+    d = smax(d, -egg(q, v3(40.0, 3.0, 34.0), v3(19.0, 10.5, 13.0)), 6.0)
+    d = smax(d, -bar(q, v3(0.0, -20.0, 40.0), 2.0, v3(0.0, -64.0, 34.0), 0.6), 8.0)
+    let ball_ = egg(q, v3(40.0, 1.6, 13.6), v3(16.6, 15.4, 15.0))
+    ball_ = smax(ball_, -egg(q, v3(37.6, 1.6, 31.0), v3(4.9, 5.4, 6.4)), 0.8)
+    let ring_ = abs(v2(q.x - 37.6, q.y - 1.2).len() - 10.4) - 0.45
+    if q.z > 14.0 { ball_ = max(ball_, -max(ring_, ball_ - 0.4 - 0.9)) }
+    d = smin(d, ball_, 0.8)
+    let up = min(bar(q, v3(22.0, 12.0, 31.5), 1.8, v3(29.0, -1.0, 33.4), 3.8), min(bar(q, v3(29.0, -1.0, 33.4), 3.8, v3(43.0, -7.4, 30.8), 4.8), bar(q, v3(43.0, -7.4, 30.8), 4.8, v3(63.0, -10.0, 12.0), 2.2)))
+    let low = min(bar(q, v3(22.5, 11.5, 31.0), 1.7, v3(38.0, 11.6, 28.8), 2.5), bar(q, v3(38.0, 11.6, 28.8), 2.5, v3(63.0, -10.0, 12.0), 1.9))
+    d = smin(d, min(up, low), 1.7)
+    d = smax(d, -min(bar(q, v3(22.0, 14.0, 34.0), 1.8, v3(21.5, 30.0, 44.0), 1.9), bar(q, v3(21.5, 30.0, 44.0), 1.9, v3(27.0, 50.0, 52.0), 0.8)), 6.0)
+    d = smax(d, -bar(q, v3(27.0, 17.4, 32.0), 1.1, v3(54.0, 11.5, 22.0), 0.7), 4.0)
+    let nose = egg(q, v3(8.0, 60.0, 71.0), v3(15.0, 10.0, 12.0))
+    nose = smin(nose, egg(q, v3(0.0, 71.0, 73.0), v3(8.0, 8.6, 9.0)), 6.0)
+    nose = smax(nose, -bar(q, v3(10.0, 66.0, 83.0), 3.0, v3(19.0, 61.0, 76.0), 1.8), 2.4)
+    d = smin(d, nose, 2.2)
+    if d < 6.0 {
+        for j in 0..3 { for i in 0..4 {
+            let c = v3(18.0 + f(i) * 7.4, 71.0 + f(j) * 7.4 + f(i) * 1.4, 0.0)
+            let e = v2(q.x - c.x, q.y - c.y).len()
+            if e < 3.2 && q.z > 38.0 { d += 1.1 * step(2.5, 0.2, e) }
+        } }
+        for j in 0..3 {
+            let y = 20.0 + f(j) * 8.6
+            let e = abs(q.y - y - (q.x - 12.0) * 0.55)
+            if q.x > 9.0 && q.x < 34.0 && e < 3.2 { d += 0.9 * step(2.7, 0.0, e) * step(9.0, 15.0, q.x) * step(34.0, 22.0, q.x) }
+        }
+        let fur = noise2(std.f32.atan2(q.x, -q.y - 4.0) * 9.0, v2(q.x, q.y).len() * 0.035, 6301)
+        d += 0.55 * abs(fur) * step(30.0, 62.0, v2(q.x * 0.9, q.y).len()) * step(48.0, 30.0, q.z)
+    }
+    d
+}
+fn lion_ears(p: V3) -> f32 {
+    let q = v3(abs(p.x), p.y, p.z)
+    let e = frame(v3(68.0, -69.0, 16.0), 1.0, 0.26, -0.12, 0.60)
+    let r = e.back(q)
+    let d = egg(r, v3(0.0, 0.0, 0.0), v3(21.0, 25.0, 12.0))
+    d = smax(d, -egg(r, v3(0.0, 3.0, 12.5), v3(14.5, 18.5, 12.5)), 3.0)
+    for i in 0..3 { d = smin(d, bar(r, v3((f(i) - 1.0) * 7.0, 19.0, 9.0), 3.0, v3((f(i) - 1.0) * 3.0, -2.0 - f(i % 2) * 5.0, 6.0), 0.8), 1.4) }
+    d
+}
+fn mane() -> Vec<Lock> {
+    let k: Vec<Lock> = []
+    let d = dice(6117)
+    let rows: Vec<(u64, f32, f32, f32, f32, f32, f32, f32)> = [
+        (11, 112.0, 184.0, -40.0, 18.0, 12.0, 0.46, 0.10)
+        (10, 90.0, 162.0, -22.0, 18.0, 13.0, -0.50, 0.30)
+        (9, 76.0, 140.0, -8.0, 17.0, 12.5, 0.52, 0.00)
+        (8, 67.0, 112.0, 4.0, 13.0, 9.6, -0.50, 0.24)
+    ]
+    let seed: u32 = 6201
+    for r in rows {
+        for i in 0..r.0 {
+            for side in 0..2 {
+                let m: f32 = if side == 0 { -1.0 } else { 1.0 }
+                let a = (f(i) + 0.5 + r.7 + d.sway(0.14)) / f(r.0) * PI
+                if a > PI { continue }
+                let down = 0.5 - 0.5 * cos(a)
+                let long = mix(0.80, 1.20, down) * d.span(0.86, 1.16)
+                let from = r.1 * mix(0.96, 1.12, down)
+                let to = from + (r.2 - r.1) * long
+                let bend = r.6 * d.span(0.70, 1.30) * (if r.0 > 9 && d.often(0.14) { -1.0 } else { 1.0 })
+                let p: Vec<V3> = []
+                let n: Vec<V3> = []
+                for j in 0..7 {
+                    let t = f(j) / 6.0
+                    let rr = mix(from, to, t)
+                    let aa = a + bend * (0.62 * sin(t * 4.9 - 0.3) - 0.10 + 0.34 * t * t * t) * (112.0 / rr)
+                    let lift = r.3 + 19.0 * sin(PI * power(t, 0.62)) + 7.0 * t * t
+                    let dir = v3(sin(aa) * m, -cos(aa), 0.0)
+                    p.push(v3(dir.x * rr * 0.97, dir.y * rr + 14.0, lift))
+                    n.push(v3(dir.x * (0.05 + 0.75 * t), dir.y * (0.05 + 0.75 * t), 1.0))
+                }
+                k.push(lock_laid(p, n, r.4 * d.span(0.86, 1.14), r.5, 0.36, 3.0, seed))
+                seed += 1
+            }
+        }
+    }
+    for i in 0..5 {
+        let m = f(i) - 2.0
+        let o = d.span(0.85, 1.15)
+        k.push(lock_laid([v3(m * 5.0, -44.0, 24.0), v3(m * 11.0 + 3.0, -62.0, 34.0), v3(m * 17.0 - 3.0, -84.0 * o, 34.0), v3(m * 21.0 + 3.0, -108.0 * o, 22.0), v3(m * 30.0 + 7.0, -130.0 * o, 12.0)], [v3(0.0, 0.2, 1.0), v3(0.0, -0.3, 1.0), v3(0.0, -0.6, 1.0), v3(0.0, -0.7, 1.0), v3(0.0, -0.8, 1.0)], 10.5, 8.5, 0.38, 3.0, seed))
+        seed += 1
+    }
+    k
+}
+fn lion_far(s: Shape, p: V3) -> f32 {
+    let d = min(lion_face(p), lion_ears(p))
+    let low = egg(p, v3(0.0, 10.0, -58.0), v3(122.0, 130.0, 36.0))
+    d = smin(d, low, 8.0)
+    for l in s.hair.locks { d = smin(d, l.far(p, max(min(d, 40.0), 0.0) + 5.0), 1.5) }
+    if p.y > 92.0 && abs(p.x) > 34.0 {
+        let groove = v2(v2(p.x, p.y - RING_AT).len() - RING_R, p.z - ring_z(p.y)).len() - 10.0
+        d = smax(d, -groove, 2.0)
+    }
+    d
+}
+
+fn foil_far(x: f32, y: f32) -> f32 {
+    let ax = abs(x)
+    let ay = abs(y)
+    let c = min(v2(ax - 92.0, ay).len(), v2(ax, ay - 92.0).len()) - 90.0
+    let u = (ax + ay) * 0.70711
+    let v = abs(ax - ay) * 0.70711
+    smin(c, v2(u, v + 226.0).len() - 290.0, 5.0)
+}
+fn plate_far(p: V3) -> f32 {
+    let y = p.y - 6.0
+    let e = foil_far(p.x, y)
+    let t = -e
+    let bead = 5.5 * sqrt(max(1.0 - power((t - 5.5) / 5.5, 2.0), 0.0)) + 3.4 * sqrt(max(1.0 - power((t - 15.0) / 3.4, 2.0), 0.0))
+    let high = -48.0 + bead
+    if t > 19.0 {
+        let a = std.f32.atan2(p.x, -y)
+        let r = v2(p.x, y).len()
+        let u = std.f32.fract(a / TAU * 48.0 + 60.0) - 0.5
+        let w = (r - 118.0) / 30.0
+        let arch = abs(v2(u * 1.7, max(w, 0.0)).len() - 0.52)
+        if r > 100.0 { high += 1.9 * step(0.16, 0.06, arch) }
+        high -= 0.8
+    } else if t > 11.0 && t < 19.0 { high += 0.0 }
+    let around = std.f32.atan2(p.x, -y)
+    let rope = 0.8 * sin(around * 84.0 + t * 0.9) * step(10.5, 7.0, t) * step(0.2, 3.0, t)
+    let d = max(e * 0.9, max((p.z - high - rope) * 0.8, -64.0 - p.z))
+    for i in 0..4 {
+        let m: f32 = if i & 1 == 0 { 1.0 } else { -1.0 }
+        let o: f32 = if i & 2 == 0 { 1.0 } else { -1.0 }
+        d = smin(d, egg(p, v3(112.0 * m, 6.0 + 112.0 * o, -46.0), v3(8.6, 8.6, 11.0)), 1.0)
+    }
+    for i in 0..4 {
+        let a = f(i) * PI * 0.5
+        d = smin(d, egg(p, v3(sin(a) * 156.0, 6.0 - cos(a) * 156.0, -46.0), v3(8.0, 8.0, 10.0)), 1.0)
+    }
+    d
+}
+fn ring_far(p: V3) -> f32 {
+    let q = v3(p.x, p.y - RING_AT, p.z - ring_z(p.y))
+    let r = v2(q.x, q.y).len()
+    let a = std.f32.atan2(q.x, q.y)
+    let c = v2(r - RING_R, q.z)
+    let low = step(0.9, 0.35, abs(a))
+    let turn = std.f32.atan2(c.y, c.x)
+    let thick = 7.2 + 0.9 * abs(sin(turn * 1.5 + a * 16.0)) * step(0.30, 0.46, abs(a)) * step(2.75, 2.5, abs(a))
+    let d = c.len() - thick
+    d = smin(d, egg(q, v3(0.0, RING_R + 1.0, 0.0), v3(22.0, 14.5, 14.0)), 4.0)
+    for i in 0..2 {
+        let m: f32 = if i == 0 { -1.0 } else { 1.0 }
+        for t in [0.31f32, 0.40] {
+            let o = v3(sin(t * m) * RING_R, cos(t) * RING_R, 0.0)
+            d = smin(d, egg(q, o, v3(if t < 0.35 { 4.6 } else { 3.4 }, if t < 0.35 { 12.4 } else { 10.6 }, if t < 0.35 { 12.4 } else { 10.6 })), 1.0)
+        }
+    }
+    if low > 0.0 && q.y > RING_R - 12.0 {
+        let u = v2(q.x, q.y - RING_R - 1.0)
+        let l = v2(u.x / 19.0, u.y / 12.0)
+        let petals = abs(sin(std.f32.atan2(l.y, l.x) * 4.0))
+        if q.z > 4.0 { d += 0.9 * step(0.35, 0.05, petals) * step(0.3, 0.5, l.len()) }
+    }
+    d
+}
+
+fn lion_weeps(p: V3) -> f32 {
+    if p.z < 4.0 || p.y < 10.0 || p.y > 112.0 { return 0.0 }
+    let m: f32 = if p.x < 0.0 { -1.0 } else { 1.0 }
+    let x = abs(p.x)
+    let sum: f32 = 0.0
+    for t in [(25.5f32, 15.0f32, 88.0f32, 3.4f32, 1.0f32), (42.0, 14.0, 58.0, 2.4, 0.85), (47.0, 11.0, 30.0, 1.7, 0.7)] {
+        let far = (p.y - t.1) / (t.2 * (if m > 0.0 { 1.0 } else { 0.82 }))
+        if far < -0.05 || far > 1.0 { continue }
+        let line = t.0 + 7.0 * far * far + 4.2 * noise1(p.y * 0.05 + t.0 * m, 6401) + 1.0 * noise1(p.y * 0.21 + t.0, 6402)
+        let e = (x - line) / (t.3 * mix(1.25, 0.42, max(far, 0.0)) * (1.0 + 0.7 * noise1(p.y * 0.13 + t.0 * m, 6403)))
+        sum = max(sum, std.f32.exp(-e * e) * t.4 * step(-0.05, 0.03, far) * step(1.0, 0.7, far))
+    }
+    sum
+}
+
+fn lion(cell: f32) -> Scene needs { std.tasks.Tasks } {
+    let k: f32 = 1.9
+    let own = frame(V3 {}, 1.0, 0.0, 0.0, 0.0)
+    let none = bald()
+    let face = carve(Shape { kind: 10, head: Head.none(), hair: Hair { locks: mane(), at: own }, lumps: [] }, v3(-206.0, -200.0, -66.0), v3(206.0, 246.0, 92.0), cell * 0.80)
+    let plate = carve(Shape { kind: 11, head: Head.none(), hair: bald(), lumps: [] }, v3(-190.0, -184.0, -68.0), v3(190.0, 196.0, -32.0), cell * 0.80)
+    let ring = carve(Shape { kind: 12, head: Head.none(), hair: none, lumps: [] }, v3(-104.0, RING_AT - 104.0, 8.0), v3(104.0, RING_AT + 110.0, 78.0), cell * 0.70)
+    face.k = Vec.filled<Wear>(face.p.len(), Wear {})
+    for i in 0..face.p.len() {
+        let q = face.p[i]
+        face.k[i].dirt = step(1.12, 0.84, v2(q.x / 78.0, (q.y - 26.0) / 104.0).len()) * step(-24.0, 6.0, q.z)
+        face.k[i].tear = lion_weeps(q)
+    }
+    let m = Mesh.new()
+    m.join(face, own, 0)
+    m.join(plate, own, 0)
+    m.join(ring, own, 0)
+    let whole = Mesh.new()
+    whole.join(m, frame(v3(600.0, 520.0, 0.0), k, 0.0, 0.0, 0.0), BRONZE)
+    let faces: Vec<V3> = []
+    let b = aged(move whole, k, faces, 0.0, cell)
+    Scene { b, small: k, faces, quiet: 0.0, at: v2(210.0, 140.0), size: v2(780.0, 950.0), room: studio(), cloth: [], cw: 0, ch: 0, note: "", shiny: true }
+}
