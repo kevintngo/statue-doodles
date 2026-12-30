@@ -1,130 +1,405 @@
 namespace doodle
 
-struct Finger { pub path: str, pub wide: f32, pub ring: u32 }
+fn reed() -> V3 { paint(30.0, 66.0, 60.0) }
+fn reed_light() -> V3 { paint(158.0, 186.0, 150.0) }
 
-fn Pad.long_hand(mut k: Pad, at: Place) -> Vec<V2> {
-    let tips: Vec<V2> = []
+const CANDLE: u32 = 1
+const KEY: u32 = 2
+const SHIP: u32 = 3
+const TREE: u32 = 4
+const GLASS_OF_SAND: u32 = 5
+const ROSE: u32 = 6
+const TOWER: u32 = 7
+const STAIR: u32 = 8
+
+fn Pad.spark(mut k: Pad, c: V2, r: f32, turn: f32, hue: V3) {
+    let home = k.at
+    k.at = Place {}
+    let ks: Vec<Knot> = []
+    for i in 0..8 {
+        let a = turn + f(i) * PI * 0.25
+        let far = if i % 2 == 1 { 0.27 } else if i % 4 == 0 { 1.0 } else { 0.74 }
+        ks.push(Knot { p: loose(c.add(aim(a, r * far))), hard: true })
+    }
+    let one = curve(ks, true)
+    k.claim(one)
+    k.scrub([one.clone()], crayon(hue, fit(r * 0.24, 2.4, 5.0)).hard(1.0), Rub { turn: turn + 0.7, gap: 0.40, rag: 0.1 })
+    k.trace_ring(one, crayon(soot(), fit(r * 0.11, 1.9, 3.0)).hard(1.0))
+    k.at = home
+}
+
+fn up_the_steps(hop: f32) -> V2 {
+    let i = min(floor(hop), 7.0)
+    let t = step(0.22, 0.86, hop - i)
+    let a = v2(-38.0 + 12.0 * i, 40.0 - 11.0 * i)
+    let b = if i > 5.5 { v2(31.0, -36.0) } else { a.add(v2(12.0, -11.0)) }
+    if i > 6.5 { return v2(31.0, -36.0) }
+    a.lerp(b, t).add(v2(0.0, -11.0 * sin(PI * t)))
+}
+
+fn Pad.life_sign(mut k: Pad, kind: u32, at: Place, line: V3, hot: V3) {
     let home = k.at
     k.at = home.then(at)
     let own = k.at
     let s = own.x.len()
-    let d = k.depth
-    let ink = crayon(soot(), fit(4.4 * s, 3.0, 6.0)).hard(1.0)
-    let bright = blade(fit(2.8 * s, 2.0, 3.8)).hard(1.0)
-    let fingers: [Finger; 5] = [
-        Finger { path: "-20,-6 30,52 86,92 142,112 196,110", wide: 19.0, ring: 1 }
-        Finger { path: "44,-44 124,0 190,58 230,126 244,206", wide: 17.5, ring: 0 }
-        Finger { path: "30,-66 126,-46 214,6 276,82 306,176", wide: 18.0, ring: 2 }
-        Finger { path: "10,-84 120,-86 226,-52 308,16 356,106", wide: 17.0, ring: 1 }
-        Finger { path: "-16,-96 90,-124 204,-116 300,-66 368,16", wide: 14.5, ring: 3 }
-    ]
-    let i: u64 = 0
-    for q in fingers {
-        k.depth = d - 0.5 + 0.06 * f(i)
-        let mid = smooth(k.path(q.path))
-        let (l, r) = sides(mid, { t => q.wide * s * (1.0 - 0.44 * t + 0.13 * std.f32.exp(-power((t - 0.36) / 0.07, 2.0)) + 0.12 * std.f32.exp(-power((t - 0.66) / 0.06, 2.0))) })
-        let one = closed(l, r, q.wide * s * 0.4)
-        k.mass(one, 0.9)
-        k.sketch(l, ink)
-        k.sketch(r, ink)
-        let end = at_share(mid, 1.0)
-        let way = end.sub(at_share(mid, 0.94)).norm()
-        let v = way.side()
-        let w = q.wide * s * 0.56
+    let st = crayon(line, fit(3.6 * s, 2.3, 4.6)).hard(1.0)
+    let fine = st.wider(fit(2.4 * s, 1.8, 3.4))
+    let fill = crayon(hot, fit(4.6 * s, 2.6, 5.4)).hard(1.0)
+    if kind == CANDLE {
+        k.kindle(own.of(v2(0.0, -12.0)), 40.0 * s, 71)
+        k.scrub(k.area("0,-52! 9,-30 7,-17 0,-13 -7,-17 -9,-30"), fill, Rub { turn: 1.4, gap: 0.40, rag: 0.1 })
+        k.line("0,-54! 10,-31 8,-17 0,-12 -8,-17 -10,-31 0,-54!", fine)
+        k.free(2)
+        for one in ["-11,40! -11,-2 -7,-5 0,-3 8,-6 11,0 11,40!", "-11,8 -6,12 -5,22 -2,12 3,6", "0,-4 0,-12", "-30,40! 30,40 24,52 -24,52 -30,40!", "28,44 42,40 40,28 30,32"] { k.line(one, st) }
+        k.pulse(own.of(v2(0.0, -30.0)), 1.04 + 0.22 * k.flit(17.0, 72))
+        for i in 0..8 { let a = -PI * 0.5 + (f(i) - 3.5) * 0.36; k.tick(v2(0.0, -30.0).add(aim(a, 17.0)), v2(0.0, -30.0).add(aim(a, 24.0)), fine) }
+        k.free(1)
+    } else if kind == KEY {
+        k.press(own.o, own.x, cos(TAU * k.flow(2.0, 0.0)), 1.0)
+        for q in [(0.0f32, -40.0f32), (-15.0, -24.0), (15.0, -24.0)] { k.trace_ring(blob(k.at.of(v2(q.0, q.1)), 11.0 * s, 11.0 * s, 0.0, 0.03, k.luck.seed()), st); k.dot(v2(q.0, q.1), fill) }
+        for one in ["-2.5,-14! -2.5,52", "2.5,-14! 2.5,52 -2.5,52", "3,48! 20,48! 20,38! 12,38! 12,30! 20,30! 20,22! 3,22!", "-9,-10! 9,-10!", "-7,-4! 7,-4!"] { k.line(one, st) }
+        k.free(1)
+    } else if kind == SHIP {
+        k.slide(own.y.mul(3.4 * k.beat(4.0, 0.25)))
+        k.twist(own.of(v2(0.0, 34.0)), 0.15 * k.beat(4.0, 0.0))
+        k.scrub(k.area("2,-46! 30,-30 34,-8 28,8! 14,6 2,6"), fill, Rub { turn: 0.4, gap: 0.44, rag: 0.1 })
+        for one in ["-46,16! -36,34 -18,42 20,42 36,34 50,8! 22,18 -14,20 -46,16!", "0,18 0,-54", "2,-46! 30,-30 34,-8 28,8! 14,6 2,6", "-3,-40! -20,-24 -27,-4 -27,8! -14,6 -3,6", "0,-54 12,-58 9,-51 0,-48", "-30,27 -6,31 20,30 38,23"] { k.line(one, st) }
+        k.free(2)
+        k.roll(own.x, 3.0 * s, 27.0 * s, k.flow(8.0, 0.0))
+        for i in 0..2 { k.line("${-54.0 + 8.0 * f(i)},${50.0 + 8.0 * f(i)} ${-40.0 + 6.0 * f(i)},${45.0 + 8.0 * f(i)} -27,${51.0 + 8.0 * f(i)} -13,${45.0 + 8.0 * f(i)} 0,${51.0 + 8.0 * f(i)} 14,${45.0 + 8.0 * f(i)} 27,${51.0 + 8.0 * f(i)} ${40.0 - 6.0 * f(i)},${45.0 + 8.0 * f(i)} ${54.0 - 8.0 * f(i)},${50.0 + 8.0 * f(i)}", fine) }
+        k.free(1)
+    } else if kind == TREE {
+        k.lean(own.of(v2(0.0, 50.0)), own.of(v2(0.0, -58.0)), 0.13 * k.beat(2.0, 0.2) + 0.05 * k.beat(5.0, 0.0))
+        for one in ["-5,50 -4,20 1,-4 0,-22", "5,50 4,22 5,0 0,-22", "-2,10 -18,-8 -26,-32", "3,4 20,-10 26,-36", "0,-14 -10,-32 -8,-54", "1,-20 12,-36 14,-54"] { k.line(one, st) }
+        for one in ["-17,-7 -34,-14 -46,-28", "-22,-18 -30,-34 -38,-42", "20,-10 36,-14 47,-26", "24,-22 36,-34 40,-46", "-9,-32 -18,-44 -20,-54", "12,-36 22,-46 26,-55", "-5,50 -16,54 -30,53", "5,50 16,55 30,53", "0,50 -2,58"] { k.line(one, fine) }
+        for q in [(-46.0f32, -30.0f32), (-38.0, -45.0), (-20.0, -57.0), (-8.0, -57.0), (14.0, -58.0), (28.0, -57.0), (42.0, -48.0), (48.0, -28.0), (-27.0, -36.0), (27.0, -39.0)] {
+            let u = k.flow(1.0, unit(hash((q.0 + 90.0).to_u32())))
+            let fall = max(u - 0.62, 0.0) / 0.20
+            k.slide(own.y.mul((54.0 - q.1) * min(fall * fall, 1.0)))
+            if k.live() { k.fade = if fall > 0.0 { step(1.0, 0.8, fall) } else { step(0.0, 0.18, u) } }
+            k.dot(v2(q.0, q.1), fill)
+            k.fade = 1.0
+            k.free(1)
+        }
+        k.free(1)
+    } else if kind == GLASS_OF_SAND {
+        let u = k.flow(2.0, 0.0)
+        let run = min(u / 0.80, 1.0)
+        k.twist(own.o, PI * step(0.84, 1.0, u))
+        let high = mix(2.05, 0.04, run)
+        k.press(own.of(v2(0.0, -3.0)), own.y, high, min(high, 1.22))
+        k.scrub(k.area("-15,-20! 15,-20! 3,-3 -3,-3"), fill, Rub { turn: 0.2, gap: 0.42, rag: 0.1 })
+        k.free(1)
+        let pile = mix(0.10, 1.55, run)
+        k.press(own.of(v2(0.0, 38.5)), own.y, pile, mix(0.55, 1.0, min(pile, 1.0)))
+        k.scrub(k.area("-19,38! -12,25 0,17 12,25 19,38!"), fill, Rub { turn: 0.2, gap: 0.42, rag: 0.1 })
+        k.free(1)
+        for one in ["-30,-50! 30,-50! 27,-41! -27,-41! -30,-50!", "-30,50! 30,50! 27,41! -27,41! -30,50!", "-21,-41! -20,-20 -3,0 -20,20 -21,41!", "21,-41! 20,-20 3,0 20,20 21,41!", "-28,-40 -28,40", "28,-40 28,40"] { k.line(one, st) }
+        if k.live() { k.fade = step(0.80, 0.77, u) }
+        k.line("0,-2 0,18", fine)
+        k.fade = 1.0
+        k.free(1)
+    } else if kind == ROSE {
+        k.lean(own.of(v2(-2.0, 54.0)), own.of(v2(2.0, -40.0)), 0.13 * k.beat(2.0, 0.6) + 0.04 * k.beat(5.0, 0.3))
+        k.pulse(own.of(v2(2.0, -26.0)), 1.0 + 0.09 * k.beat(3.0, 0.0))
+        k.twist(own.of(v2(2.0, -26.0)), 0.30 * k.beat(1.0, 0.0))
+        k.scrub(k.area("-24,-26 -14,-44 4,-50 22,-40 25,-20 12,-4 -6,-2 -20,-10"), fill, Rub { turn: 0.8, gap: 0.46, rag: 0.2 })
+        for one in ["0,-26 5,-30 8,-24 2,-18 -7,-20 -8,-31 2,-38 14,-32 15,-19 3,-10 -13,-14 -18,-28 -9,-43 9,-46 23,-34 24,-17 11,-3 -6,-2 -20,-10 -24,-26 -14,-44"] { k.line(one, st) }
+        k.free(2)
+        for one in ["1,-1 3,20 -2,54", "2,14 16,4 30,6! 22,18 10,22 2,18", "0,30 -14,20 -28,22! -20,34 -8,38 0,34"] { k.line(one, st) }
+        for one in ["6,14 24,8", "-4,32 -22,25", "3,8 9,4", "1,26 7,23", "-1,42 -7,40"] { k.line(one, fine) }
+        k.free(1)
+    } else if kind == TOWER {
+        for one in ["-15,50! -15,-8! -20,-8! 0,-56! 20,-8! 15,-8! 15,50!", "-34,50! -34,14! -38,14! -26,-14! -15,12!", "34,50! 34,14! 38,14! 26,-14! 15,12!", "-44,50! 44,50!", "0,-56 0,-66", "-4,-62 4,-62", "-6,50! -6,34 0,26 6,34 6,50!"] { k.line(one, st) }
+        for q in [(0.0f32, 14.0f32, 5.0f32, 20.0f32), (0.0, -14.0, 4.2, 15.0), (-25.0, 38.0, 4.0, 15.0), (25.0, 38.0, 4.0, 15.0)] {
+            let w = k.area("${q.0 - q.2},${q.1}! ${q.0 - q.2},${q.1 - q.3 * 0.6} ${q.0},${q.1 - q.3}! ${q.0 + q.2},${q.1 - q.3 * 0.6} ${q.0 + q.2},${q.1}!")
+            let lamp_ = if k.live() { step(-0.25, 0.25, k.beat(2.0, q.0 * 0.013 + q.1 * 0.021)) } else { 0.0 }
+            k.scrub(w, crayon(hot.lerp(bone(), 0.92 * lamp_), fill.wide).hard(1.0), Rub { turn: 1.3, gap: 0.42, rag: 0.1 })
+            k.trace_ring(w[0], fine)
+        }
+        for i in 0..5 { let y = -46.0 + 8.0 * f(i); let w = (y + 56.0) * 0.38; k.tick(v2(-w, y), v2(w, y), fine) }
+    } else {
+        for i in 0..7 { let u = f(i); k.line("${-44.0 + 12.0 * u},${50.0 - 11.0 * u}! ${-32.0 + 12.0 * u},${50.0 - 11.0 * u}! ${-32.0 + 12.0 * u},${39.0 - 11.0 * u}!", st) }
+        for i in 1..7 { let u = f(i); k.tick(v2(-38.0 + 12.0 * u, 50.0 - 11.0 * u + 3.0), v2(-38.0 + 12.0 * u, 50.0), fine) }
+        for one in ["-42,52! 43,52!", "40,-26! 40,50!", "22,-26! 22,-44 31,-57! 40,-44 40,-26!"] { k.line(one, st) }
+        let hop = k.flow(2.0, 0.0) * 9.0
+        let door_ = if k.live() { swell(fit((hop - 7.2) / 1.8, 0.0, 1.0), 0.3, 0.3) } else { 0.0 }
+        k.scrub(k.area("24,-27! 24,-43 31,-53! 38,-43 38,-27!"), crayon(hot.lerp(bone(), door_), fill.wide).hard(1.0), Rub { turn: 1.3, gap: 0.42, rag: 0.1 })
         k.at = Place {}
-        let claw = curve([Knot { p: end.go(v, -w).go(way, -w * 1.6), hard: true }, Knot { p: end.go(v, -w * 0.9).go(way, w * 1.0), hard: false }, Knot { p: end.go(way, w * 4.4), hard: true }, Knot { p: end.go(v, w * 0.9).go(way, w * 1.0), hard: false }, Knot { p: end.go(v, w).go(way, -w * 1.6), hard: true }, Knot { p: end.go(way, -w * 2.6), hard: false }], true)
-        tips.push(end.go(way, w * 4.2))
-        k.depth = d - 0.52 + 0.06 * f(i)
-        k.claim(claw)
-        k.scrub([claw.clone()], crayon(gilt(), fit(w * 0.7, 3.0, 6.0)).hard(1.0), Rub { turn: 0.6, gap: 0.42, rag: 0.1 })
-        k.sketch_ring(claw, crayon(soot(), fit(2.6 * s, 2.0, 3.6)).hard(1.0))
-        k.trace([end.go(way, -w), end.go(way, w * 1.2), end.go(way, w * 3.4)], pen(oxblood(), 2.2))
-        for t in [0.36f32, 0.66] {
-            let o = at_share(mid, t)
-            let u = at_share(mid, t + 0.03).sub(at_share(mid, t - 0.03)).norm()
-            for j in 0..3 { let e = (f(j) - 1.0) * 6.0 * s; k.trace(smooth([o.go(u, e).go(u.side(), -q.wide * s * 0.54), o.go(u, e + 3.0 * s), o.go(u, e).go(u.side(), q.wide * s * 0.54)]), bright) }
-        }
-        k.trace(piece(mid, 0.10, 0.31), bright)
-        k.trace(piece(mid, 0.42, 0.60), bright)
-        k.trace(piece(mid, 0.71, 0.92), bright)
-        if q.ring > 0 {
-            let t: f32 = [0.0f32, 0.50, 0.20, 0.52][q.ring.to_u64()]
-            let o = at_share(mid, t)
-            let u = at_share(mid, t + 0.03).sub(at_share(mid, t - 0.03)).norm()
-            let v2_ = u.side()
-            let half = q.wide * s * 1.02
-            let band = [o.go(u, -7.0 * s).go(v2_, -half), o.go(u, 7.0 * s).go(v2_, -half), o.go(u, 7.0 * s).go(v2_, half), o.go(u, -7.0 * s).go(v2_, half)]
-            k.scrub([[band[0], band[1], band[2], band[3]]], crayon(gilt(), fit(5.0 * s, 3.0, 6.0)).hard(1.0), Rub { turn: 1.2, gap: 0.40, rag: 0.1 })
-            k.trace([band[0], band[0].lerp(band[3], 0.5), band[3]], ink.wider(2.8))
-            k.trace([band[1], band[1].lerp(band[2], 0.5), band[2]], ink.wider(2.8))
-            let gem = blob(o, 10.0 * s, 12.0 * s, 0.0, 0.06, 7)
-            k.scrub([gem.clone()], crayon(if q.ring == 2 { bone() } else { vermilion() }, 4.0).hard(1.0), Rub { turn: 0.8, gap: 0.40, rag: 0.1 })
-            k.trace_ring(gem, ink.wider(2.6))
-        }
-        k.at = own
-        i += 1
+        let o = home.then(at)
+        k.twist(o.of(v2(-16.0, -34.0)), PI * 0.5 * k.now())
+        k.pulse(o.of(v2(-16.0, -34.0)), 1.0 + 0.24 * k.beat(3.0, 0.0))
+        k.spark(o.of(v2(-16.0, -34.0)), 15.0 * s, 0.0, hot)
+        k.free(2)
+        let from = v2(0.0, -14.0)
+        let to = up_the_steps(hop)
+        k.slide(own.x.mul(to.x - from.x).go(own.y, to.y - from.y))
+        if k.live() { k.fade = step(0.0, 0.3, hop) * step(8.6, 8.0, hop) }
+        k.spark(o.of(from), 7.0 * s, 0.0, hot)
+        k.fade = 1.0
+        k.free(1)
     }
-    k.depth = d - 0.1
-    let palm = k.area("56,-22! 40,10 6,28 -40,22 -110,-4 -190,-28! -210,-118! -120,-124 -50,-128 4,-112 40,-84")
-    k.mass(palm[0], 0.7)
-    k.sketch_ring(palm[0], ink)
-    for one in ["36,-34 -20,-38 -86,-52 -150,-62", "26,-58 -26,-62 -90,-74 -150,-84", "8,-78 -36,-82 -90,-92 -146,-102", "-10,-94 -48,-100 -100,-106", "-14,4 -58,-6 -110,-24 -154,-38"] { k.line(one, bright) }
-    k.depth = d - 0.2
-    let cuff = k.area("-150,-150! -172,-128 -160,-104 -176,-80 -162,-56 -178,-32 -160,-8 -150,20! -260,60 -420,96! -440,-220! -280,-180")
-    k.claim(cuff[0])
-    k.at = Place {}
-    k.pattern(cuff, Print { kind: LATTICE, ground: soot(), figure: gilt(), accent: bone(), size: 30.0 * s, turn: 0.2, full: 1.0 })
-    k.sketch_ring(cuff[0], ink)
-    k.at = own
-    for one in ["-168,-146 -190,-126 -178,-104 -194,-80 -180,-56 -196,-32 -178,-8 -168,16", "-186,-152 -208,-130 -196,-106 -212,-80 -198,-54 -214,-30 -196,-4 -186,22"] { k.line(one, chalk(bone(), fit(3.4 * s, 2.4, 4.4)).hard(1.0)) }
-    for j in 0..7 { let y = -138.0 + f(j) * 25.0; let c = own.of(v2(-150.0 - (if j % 2 == 0 { 0.0 } else { 14.0 }), y)); k.at = Place {}; k.scrub([blob(c, 9.0 * s, 9.0 * s, 0.0, 0.05, 3)], chalk(bone(), 4.0).hard(1.0), Rub { turn: 0.6, gap: 0.42, rag: 0.0 }); k.trace_ring(blob(c, 9.6 * s, 9.6 * s, 0.0, 0.05, 3), pen(soot(), 2.4)); k.at = own }
-    k.depth = d
     k.at = home
-    tips
 }
 
-fn Pad.phase_moon(mut k: Pad, c: V2, r: f32, phase: f32, prints: Print) {
+fn Pad.phase_moon(mut k: Pad, c: V2, r: f32, phase: f32, prints: Print, kind: u32) {
     let home = k.at
     k.at = Place {}
     let round = circle(c, r)
-    k.claim(round)
-    k.scrub([round.clone()], crayon(soot(), fit(r * 0.15, 4.0, 9.0)).hard(1.0), Rub { turn: 0.7, gap: 0.50, rag: 0.8 })
-    if abs(phase) > 0.02 {
-        let ks: Vec<Knot> = []
-        let m: f32 = if phase > 0.0 { 1.0 } else { -1.0 }
-        let lit = abs(phase)
-        for i in 0..17 { let a = -PI * 0.5 + f(i) / 16.0 * PI; ks.push(Knot { p: loose(c.add(v2(cos(a) * m, sin(a)).mul(r))), hard: i == 0 || i == 16 }) }
-        for i in 1..16 { let a = PI * 0.5 - f(i) / 16.0 * PI; ks.push(Knot { p: loose(c.add(v2(cos(a) * m * (1.0 - 2.0 * lit), sin(a)).mul(r))), hard: false }) }
-        let one = curve(ks, true)
-        k.scrub([one.clone()], crayon(prints.ground, fit(r * 0.12, 5.0, 9.0)).hard(1.0), Rub { turn: 1.9, gap: 0.46, rag: 0.4 })
+    k.claim(circle(c, r + 9.0))
+    let m: f32 = if phase > 0.0 { 1.0 } else { -1.0 }
+    let lit = abs(phase)
+    let ks: Vec<Knot> = []
+    for i in 0..17 { let a = -PI * 0.5 + f(i) / 16.0 * PI; ks.push(Knot { p: loose(c.add(v2(cos(a) * m, sin(a)).mul(r))), hard: i == 0 || i == 16 }) }
+    for i in 1..16 { let a = PI * 0.5 - f(i) / 16.0 * PI; ks.push(Knot { p: loose(c.add(v2(cos(a) * m * (1.0 - 2.0 * lit), sin(a)).mul(r))), hard: false }) }
+    let one = curve(ks, true)
+    let ns: Vec<Knot> = []
+    for i in 0..17 { let a = -PI * 0.5 + f(i) / 16.0 * PI; ns.push(Knot { p: loose(c.add(v2(-cos(a) * m, sin(a)).mul(r))), hard: i == 0 || i == 16 }) }
+    for i in 1..16 { ns.push(Knot { p: ks[16 + i].p, hard: false }) }
+    k.scrub([curve(ns, true)], crayon(soot(), fit(r * 0.13, 4.0, 8.0)).hard(1.0), Rub { turn: 0.7, gap: 0.40, rag: 0.4 })
+    k.scrub([one.clone()], crayon(prints.ground, fit(r * 0.12, 5.0, 9.0)).hard(1.0), Rub { turn: 1.9, gap: 0.42, rag: 0.2 })
+    let mid = c.add(v2(if lit < 0.5 { -m * r * lit } else { m * r * (1.0 - lit) }, 0.0))
+    let size = r * (if lit < 0.5 { 1.0 - lit } else { lit }) * (if lit < 0.5 { 0.0154 } else if lit < 0.7 { 0.0178 } else { 0.0166 })
+    if lit < 0.5 {
         k.pattern([one.clone()], prints)
-        k.sketch_ring(one, crayon(soot(), 3.0).hard(1.0))
+        k.life_sign(kind, put(mid.x, mid.y, size, 0.0), bone(), gilt())
+        for i in 0..(r * 0.5).to_u64() {
+            let q = c.add(aim(f(i) * 2.399963, r * (0.80 + 0.12 * k.luck.roll())))
+            if !inside([one.clone()], q) { k.dot(q, chalk(if i % 4 == 0 { gilt() } else { bone() }, k.luck.span(2.2, 4.0)).hard(1.0)) }
+        }
     } else {
-        for q in [(-0.3f32, -0.2f32, 0.22f32), (0.25, 0.3, 0.16), (0.2, -0.4, 0.11), (-0.35, 0.42, 0.12)] { k.trace_ring(blob(c.add(v2(q.0, q.1).mul(r)), q.2 * r, q.2 * r * 0.9, 0.3, 0.1, 9), blade(fit(r * 0.05, 2.2, 3.4))) }
+        let ring: Vec<V2> = []
+        for i in 0..121 {
+            let q = c.add(aim((if m > 0.0 { PI } else { 0.0 }) + f(i) / 120.0 * TAU, r * 0.925))
+            if inside([one.clone()], q) { ring.push(q) }
+        }
+        k.trace(ring, crayon(soot(), 2.6).hard(1.0))
+        for i in 0..34 {
+            let a = f(i) / 34.0 * TAU
+            let q = c.add(aim(a, r * 0.865))
+            if inside([one.clone()], q) { k.dot(q, crayon(if i % 2 == 0 { soot() } else { vermilion() }, fit(r * 0.05, 3.0, 5.0)).hard(1.0)) }
+        }
+        k.life_sign(kind, put(mid.x, mid.y, size, 0.0), soot(), vermilion())
+        for i in 0..16 {
+            let q = c.add(aim(f(i) * 2.399963, r * 0.93 * sqrt(k.luck.roll())))
+            if !inside([one.clone()], q) { k.dot(q, chalk(if i % 3 == 0 { gilt() } else { bone() }, k.luck.span(2.2, 4.0)).hard(1.0)) }
+        }
     }
-    k.sketch_ring(round, crayon(soot(), fit(r * 0.07, 3.4, 5.4)).hard(1.0))
-    k.trace_ring(circle(c, r + 7.0), chalk(bone(), 2.8).hard(1.0))
+    k.sketch_ring(one, crayon(soot(), 3.0).hard(1.0))
+    k.sketch_ring(round, crayon(soot(), fit(r * 0.06, 3.4, 5.0)).hard(1.0))
+    k.trace_ring(circle(c, r + 8.0), crayon(gilt(), 3.4).hard(1.0))
     k.at = home
 }
 
-fn Pad.bat(mut k: Pad, at: Place, rim: V3) {
+fn Pad.halo_moon(mut k: Pad, c: V2, r: f32) {
+    let home = k.at
+    k.at = Place {}
+    let d = k.depth
+    let ink = crayon(soot(), 3.4).hard(1.0)
+    k.claim(circle(c, r))
+    k.scrub([circle(c, r)], chalk(bone(), 9.0).hard(1.0), Rub { turn: 0.5, gap: 0.42, rag: 0.4 })
+    k.scrub([circle(c, r)], chalk(bone(), 8.0).hard(1.0), Rub { turn: 2.0, gap: 0.62, rag: 0.4 })
+    let n: u64 = 32
+    let turned_ = TAU / 8.0 * k.now()
+    k.twist(c, turned_)
+    for i in 0..n {
+        let was = k.alone(700 + (i % 2).to_u32())
+        let a = f(i) / f(n) * TAU - PI * 0.5
+        let u = aim(a, 1.0)
+        let v = u.side()
+        let dark = i % 2 == 1
+        let one = lancet(c, r * 0.765, r * 0.955, a, r * 0.062)
+        let lamp_ = if k.live() && !dark { 0.5 + 0.5 * k.beat(3.0, (a + turned_) * 3.0 / TAU) } else { 0.0 }
+        k.scrub([one.clone()], crayon(if dark { soot() } else { gilt().lerp(lemon(), 0.95 * lamp_) }, 4.4).hard(1.0), Rub { turn: a + 0.3, gap: 0.40, rag: 0.1 })
+        let lead = if dark { chalk(bone(), 2.5).hard(1.0) } else { crayon(soot(), 2.5).hard(1.0) }
+        let mid = V2 {}
+        for q in one { mid = mid.add(q) }
+        mid = mid.mul(1.0 / f(one.len()))
+        let own = mid.go(v, 0.0)
+        let foot = own.go(u, r * 0.765 - own.sub(c).dot(u))
+        k.tick(foot, foot.go(u, r * 0.158), lead)
+        for q in [(0.045f32, 0.052f32), (0.090, 0.050)] { k.tick(foot.go(u, r * q.0).go(v, -r * q.1), foot.go(u, r * q.0).go(v, r * q.1), lead) }
+        k.trace_ring(one, ink.wider(2.8))
+        let o = c.add(aim(a + PI / f(n), r * 0.945))
+        k.dot(o, crayon(vermilion(), 5.4).hard(1.0))
+        k.back_to(was)
+    }
+    k.free(1)
+    k.sketch_ring(circle(c, r * 0.748), ink)
+    k.trace_ring(circle(c, r * 0.728), crayon(gilt(), 3.4).hard(1.0))
+    k.sketch_ring(circle(c, r), crayon(soot(), 5.0).hard(1.0))
+    let dusk = paint(186.0, 190.0, 170.0)
+    for q in [(-0.44f32, -0.30f32, 0.120f32), (0.50, -0.20, 0.150), (-0.52, 0.16, 0.085), (0.22, -0.56, 0.095), (0.46, 0.30, 0.110), (-0.18, -0.58, 0.070), (-0.42, 0.44, 0.100), (0.60, 0.08, 0.055), (-0.62, -0.08, 0.050), (0.26, 0.58, 0.075)] {
+        let o = c.add(v2(q.0, q.1).mul(r))
+        k.scrub([blob(o, q.2 * r, q.2 * r * 0.94, 0.2, 0.06, k.luck.seed())], chalk(dusk, 5.0).hard(0.86), Rub { turn: 0.9, gap: 0.7, rag: 0.3 })
+        k.trace_ring(blob(o, q.2 * r, q.2 * r * 0.94, 0.2, 0.06, k.luck.seed()), pen(soot(), 2.4))
+        k.trace(piece(blob(o, q.2 * r * 0.66, q.2 * r * 0.62, 0.2, 0.08, k.luck.seed()), 0.35, 0.92), pen(soot(), 2.0))
+    }
+    k.depth = d + 0.1
+    let back = -TAU / 12.0 * k.now()
+    k.twist(c, back)
+    for i in 0..72 {
+        let was = k.alone(720 + (i % 6).to_u32())
+        let a = f(i) / 72.0 * TAU
+        k.press(c.add(aim(a, r * 1.035)), aim(a, 1.0), 1.0 + 0.42 * k.beat(4.0, (a + back) * 6.0 / TAU), 1.0)
+        let long = r * (if i % 6 == 0 { 0.185 } else if i % 2 == 0 { 0.095 } else { 0.055 })
+        let o = c.add(aim(a, r * 1.035))
+        if i % 6 == 0 {
+            let u = aim(a, 1.0)
+            let ray = curve([Knot { p: o.go(u.side(), 7.0), hard: true }, Knot { p: o.go(u, long * 0.5).go(u.side(), 3.0), hard: false }, Knot { p: o.go(u, long), hard: true }, Knot { p: o.go(u, long * 0.5).go(u.side(), -3.0), hard: false }, Knot { p: o.go(u.side(), -7.0), hard: true }], true)
+            k.claim(ray)
+            k.scrub([ray.clone()], crayon(gilt(), 4.4).hard(1.0), Rub { turn: a, gap: 0.40, rag: 0.1 })
+            k.trace_ring(ray, ink.wider(2.6))
+        } else { k.tick(o, o.add(aim(a, long)), crayon(if i % 2 == 0 { soot() } else { gilt() }, 3.2).hard(1.0)) }
+        k.free(1)
+        k.back_to(was)
+    }
+    k.free(1)
+    k.depth = d
+    k.at = home
+}
+
+fn Pad.swallow(mut k: Pad, at: Place, beat_: f32) {
+    let home = k.at
+    k.at = home.then(at)
+    let own = k.at
+    let s = own.x.len()
+    let joint: [V2; 2] = [own.of(v2(2.0, -8.0)), own.of(v2(6.0, 6.0))]
+    let reach: [V2; 2] = [own.of(v2(-62.0, -112.0)), own.of(v2(-24.0, 118.0))]
+    let ink = crayon(soot(), fit(3.0 * s, 2.2, 3.8)).hard(1.0)
+    let far_wing = k.area("20,-8! 6,-40 -22,-82 -78,-124! -66,-90 -50,-52 -30,-22 -14,-6!")
+    let body = k.area("70,-8! 60,-15 48,-20 28,-16 0,-10 -34,-1! -76,4 -146,22! -100,20 -64,18! -88,42 -126,82! -76,56 -40,28 -12,18 18,12 46,6 60,0")
+    let near_wing = k.area("28,-2! 24,34 6,76 -40,128! -34,88 -26,44 -14,8!")
+    let part: u64 = 0
+    for one in [far_wing, body, near_wing] {
+        if part != 1 { k.press(joint[part / 2], reach[part / 2].sub(joint[part / 2]), beat_, 1.0) }
+        k.claim(one[0])
+        k.scrub(one, crayon(soot(), fit(5.0 * s, 2.6, 6.0)).hard(1.0), Rub { turn: 0.9, gap: 0.40, rag: 0.05 })
+        k.trace_ring(one[0], ink)
+        if part != 1 { k.free(1) }
+        part += 1
+    }
+    k.scrub(k.area("46,4! 26,9 4,14 -16,16! -22,11 0,4 24,-1 42,-3"), chalk(bone(), fit(4.0 * s, 2.4, 5.0)).hard(1.0), Rub { turn: 2.9, gap: 0.40, rag: 0.05 })
+    k.scrub(k.area("66,-6! 57,2 45,3! 44,-7 56,-11"), crayon(vermilion(), fit(4.0 * s, 2.4, 5.0)).hard(1.0), Rub { turn: 0.4, gap: 0.40, rag: 0.05 })
+    let thin = blade(fit(2.0 * s, 1.4, 2.4)).hard(1.0)
+    let i: u64 = 0
+    for one in ["-4,-14 -26,-50 -66,-104", "4,-14 -14,-52 -46,-96", "-12,-10 -34,-38 -54,-70", "18,6 12,46 -20,100", "8,8 0,46 -26,92", "-2,10 -12,44 -28,78", "-40,5 -80,9 -126,19", "-46,20 -76,40 -106,66"] {
+        if i < 6 { k.press(joint[i / 3], reach[i / 3].sub(joint[i / 3]), beat_, 1.0) }
+        k.line(one, thin)
+        if i < 6 { k.free(1) }
+        i += 1
+    }
+    k.dot(v2(55.0, -12.0), chalk(bone(), fit(4.0 * s, 2.2, 4.0)).hard(1.0))
+    k.at = home
+}
+
+fn flight(i: u64, u: f32) -> V2 {
+    let ways: [(f32, f32, f32, f32, f32, f32, f32); 6] = [(580.0, 640.0, 392.0, 430.0, 60.0, 0.10, 1.0), (590.0, 650.0, 424.0, 398.0, 48.0, 0.32, 1.0), (572.0, 620.0, 380.0, 440.0, 66.0, 0.55, 1.0), (600.0, 560.0, 492.0, 366.0, 74.0, 0.20, -1.0), (590.0, 590.0, 440.0, 420.0, 58.0, 0.70, -1.0), (606.0, 600.0, 520.0, 352.0, 60.0, 0.86, -1.0)]
+    let q = ways[i]
+    let a = TAU * (u + 0.045 * sin(TAU * (u + q.5)))
+    v2(q.0 + q.2 * cos(a) + q.4 * cos(2.0 * a + q.5 * TAU), q.1 + q.6 * (q.3 * sin(a) + q.4 * 0.8 * sin(3.0 * a + q.5 * 9.0)))
+}
+fn Pad.swallows_fly(mut k: Pad) {
+    let sizes: [f32; 6] = [0.54, 0.47, 0.50, 0.58, 0.46, 0.50]
+    let starts: [f32; 6] = [0.02, 0.12, 0.52, 0.30, 0.62, 0.92]
+    for i in 0..6 {
+        let was = k.alone(7300)
+        let u = starts[i] + k.now()
+        let o = flight(i, u)
+        let way = flight(i, u + 0.004).sub(flight(i, u - 0.004)).norm()
+        let rest = v2(600.0, 800.0)
+        let turn = std.f32.atan2(way.y, way.x)
+        let bank = fit(way.x * 2.4, -1.0, 1.0)
+        let roll_ = if bank < 0.0 { min(bank, -0.30) } else { max(bank, 0.30) }
+        let burst = k.flow(4.0, unit(hash(i.to_u32() + 91)))
+        let flap = (0.5 - 0.5 * cos(TAU * k.flow(30.0, 0.3 * f(i)))) * step(0.02, 0.14, burst) * step(0.78, 0.62, burst)
+        k.depth = 15.0 + 0.1 * f(i)
+        k.slide(o.sub(rest))
+        k.twist(rest, turn)
+        k.press(rest, v2(1.0, 0.0), 1.0, roll_)
+        k.swallow(put(rest.x, rest.y, sizes[i], 0.0), 1.0 - 0.94 * flap)
+        k.free(3)
+        k.back_to(was)
+    }
+}
+
+fn Pad.cattail(mut k: Pad, foot: V2, top: V2, size: f32, bow: f32) {
+    let home = k.at
+    k.at = Place {}
+    let way = smooth([foot, foot.lerp(top, 0.35).add(v2(bow * 0.5, 0.0)), foot.lerp(top, 0.72).add(v2(bow, 0.0)), top])
+    let u = way[way.len() - 1].sub(way[way.len() - umin(way.len(), 14)]).norm()
+    let v = u.side()
+    let end = top.go(u, size * 9.0)
+    k.lean(foot, end, k.wind(top, 0.075))
+    let mid = smooth([top, top.lerp(end, 0.5).go(v, size * 0.22), end])
+    let (l, r) = sides(mid, { t => size * (0.90 + 0.12 * sin(PI * t)) * sqrt(max(1.0 - power(abs(t * 2.0 - 1.0), 9.0), 0.04)) })
+    let one = closed(l, r, size * 0.15)
+    k.claim(one)
+    let turn = std.f32.atan2(u.y, u.x)
+    k.scrub([one.clone()], crayon(umber(), fit(size * 0.5, 4.0, 6.0)).hard(1.0), Rub { turn: turn + 0.12, gap: 0.44, rag: 0.1 })
+    let rows = (size * 7.0).to_u64()
+    for i in 0..rows {
+        let t = 0.02 + 0.95 * k.luck.roll()
+        let e = k.luck.roll()
+        let o = at_share(l, t).lerp(at_share(r, t), 0.06 + 0.88 * e)
+        let hue = if e < 0.30 { if i % 2 == 0 { rust() } else { pale_gold() } } else if e < 0.55 { rust() } else { soot() }
+        k.tick(o, o.go(u, k.luck.span(6.0, 13.0)), crayon(hue, 2.5).hard(1.0))
+    }
+    k.trace_ring(one, crayon(soot(), 3.4).hard(1.0))
+    k.trace(smooth([end, end.go(u, size * 2.2).go(v, size * 0.1), end.go(u, size * 4.4).go(v, size * 0.3)]), crayon(soot(), 3.6).hard(1.0).flick(size * 2.0))
+    k.trace(way, crayon(reed(), fit(size * 0.52, 4.4, 7.0)).hard(1.0))
+    k.free(1)
+    k.at = home
+}
+
+fn Pad.black_church(mut k: Pad, at: Place) {
     let home = k.at
     k.at = home.then(at)
     let s = k.at.x.len()
-    let one = k.area("0,-26! 7,-44! 12,-26 16,-14! 34,-26 60,-50 74,-84! 104,-66 142,-46 176,-6! 154,-10 138,2 132,18! 116,4 98,6 90,26! 76,10 58,10 48,30! 36,20 22,22 12,34 0,54! -12,34 -22,22 -36,20 -48,30! -58,10 -76,10 -90,26! -98,6 -116,4 -132,18! -138,2 -154,-10 -176,-6! -142,-46 -104,-66 -74,-84! -60,-50 -34,-26 -16,-14! -12,-26 -7,-44!")
-    k.claim(one[0])
-    k.at = Place {}
-    k.scrub(one, crayon(soot(), fit(6.0 * s, 3.0, 7.0)).hard(1.0), Rub { turn: 0.8, gap: 0.46, rag: 0.4 })
-    k.at = home.then(at)
-    k.sketch_ring(one[0], crayon(soot(), fit(3.4 * s, 2.4, 4.4)).hard(1.0))
-    let rib_ = chalk(rim, fit(2.8 * s, 1.8, 3.4)).hard(1.0)
-    for m in [-1.0f32, 1.0] { for q in [(174.0f32, -8.0f32), (131.0, 14.0), (90.0, 22.0), (49.0, 26.0)] {
-        let a = v2(m * 72.0, -78.0)
-        let b = v2(m * q.0, q.1)
-        k.trace(smooth([k.at.of(a), k.at.of(a.lerp(b, 0.5).add(v2(m * 5.0, -4.0))), k.at.of(b)]), rib_)
+    let ink = crayon(soot(), fit(3.0 * s, 2.4, 3.8)).hard(1.0)
+    let walls = k.area("-42,6! -42,-42! -47,-42! -34,-88! -21,-42! -26,-42! -26,-34! -14,-34! -14,-72! -19,-72! 0,-146! 19,-72! 14,-72! 14,-34! 26,-34! 26,-42! 21,-42! 34,-88! 47,-42! 42,-42! 42,6!")
+    k.claim(walls[0])
+    k.scrub(walls, crayon(soot(), fit(5.0 * s, 3.0, 6.0)).hard(1.0), Rub { turn: 1.2, gap: 0.38, rag: 0.05 })
+    k.trace_ring(walls[0], ink)
+    for q in [(0.0f32, -40.0f32, 6.0f32, 25.0f32), (-34.0, -10.0, 5.0, 24.0), (34.0, -10.0, 5.0, 24.0), (-19.0, -6.0, 3.8, 17.0), (19.0, -6.0, 3.8, 17.0), (0.0, 2.0, 7.6, 28.0)] {
+        let w = k.area("${q.0 - q.2},${q.1}! ${q.0 - q.2},${q.1 - q.3 * 0.6} ${q.0},${q.1 - q.3}! ${q.0 + q.2},${q.1 - q.3 * 0.6} ${q.0 + q.2},${q.1}!")
+        let lamp_ = if k.live() { 0.5 + 0.5 * k.flit(9.0, (q.0 + 60.0).to_u32() * 7 + s.to_u32() + (k.at.o.x).to_u32()) } else { 0.0 }
+        k.scrub(w, crayon((if q.2 > 7.0 { vermilion() } else { gilt() }).lerp(lemon(), 0.90 * sat(lamp_)), fit(4.0 * s, 2.6, 5.0)).hard(1.0), Rub { turn: 1.4, gap: 0.40, rag: 0.05 })
+        if q.2 > 4.0 { k.tick(v2(q.0, q.1), v2(q.0, q.1 - q.3 * 0.9), ink.wider(fit(2.0 * s, 1.8, 2.6))) }
     }
-    k.trace(smooth([k.at.of(v2(m * 14.0, -8.0)), k.at.of(v2(m * 40.0, -28.0)), k.at.of(v2(m * 72.0, -78.0))]), rib_) }
-    for m in [-1.0f32, 1.0] { k.dot(v2(m * 5.0, -17.0), chalk(gilt(), fit(5.0 * s, 2.4, 5.0)).hard(1.0)) }
+    let thin = blade(fit(2.0 * s, 1.5, 2.4)).hard(1.0)
+    for q in [(0.0f32, -146.0f32, 74.0f32, 0.257f32, 6u64), (-34.0, -88.0, 46.0, 0.283, 4), (34.0, -88.0, 46.0, 0.283, 4)] {
+        for i in 1..q.4 { let y = q.2 * f(i) / f(q.4); let w = y * q.3 * 0.8; k.line("${q.0 - w},${q.1 + y - 2.0} ${q.0},${q.1 + y + 3.0} ${q.0 + w},${q.1 + y - 2.0}", thin) }
+        k.tick(v2(q.0, q.1 + 6.0), v2(q.0, q.1 - 11.0), ink)
+        k.dot(v2(q.0, q.1 - 12.0), crayon(gilt(), fit(6.0 * s, 3.6, 7.0)).hard(1.0))
+    }
+    k.at = home
+}
+
+fn Pad.reed_blade(mut k: Pad, path: [V2], wide: f32) {
+    let home = k.at
+    k.at = Place {}
+    let (l, r) = sides(path, { t => wide * power(sin(PI * power(t * 0.96 + 0.02, 0.55)), 0.8) })
+    let n = path.len()
+    k.lean(path[0], path[n - 1], k.wind(path[n - 1], 0.105))
+    let parts: u64 = 7
+    for i in 0..parts {
+        let a = i * (n - 1) / parts
+        let b = umin((i + 1) * (n - 1) / parts + 2, n - 1)
+        let one: Vec<V2> = []
+        for j in a..b + 1 { one.push(l[j]) }
+        for j in 0..b + 1 - a { one.push(r[b - j]) }
+        k.claim(one)
+        let way = path[b].sub(path[a]).norm()
+        k.scrub([one.clone()], crayon(reed(), fit(wide * 0.5, 4.0, 7.0)).hard(1.0), Rub { turn: std.f32.atan2(way.y, way.x) + 0.10, gap: 0.46, rag: 0.4 })
+    }
+    k.sketch(l, crayon(soot(), 3.6).hard(1.0))
+    k.sketch(r, crayon(soot(), 3.6).hard(1.0))
+    let vein: Vec<V2> = []
+    for i in 0..n { vein.push(path[i].lerp(l[i], 0.46)) }
+    k.trace(piece(path, 0.04, 0.95), chalk(reed_light(), 3.0).hard(1.0))
+    k.trace(piece(vein, 0.16, 0.80), chalk(reed_light(), 2.2).hard(1.0))
+    k.free(1)
     k.at = home
 }
 
@@ -132,8 +407,9 @@ fn Pad.long_tail(mut k: Pad, path: [V2], r0: f32, r1: f32) {
     let home = k.at
     k.at = Place {}
     let n = path.len()
-    let (l, r) = sides(path, { t => mix(r0, r1, t) * (1.0 + 0.08 * sin(t * 40.0)) * sqrt(max(1.0 - power(max(t - 0.955, 0.0) / 0.045, 2.0), 0.004)) })
-    let parts: u64 = 26
+    let (l, r) = sides(path, { t => mix(r0, r1, t) * (1.0 + 0.05 * sin(t * 40.0)) * sqrt(max(1.0 - power(max(t - 0.93, 0.0) / 0.07, 2.0), 0.004)) })
+    let sheen: [V3; 5] = [verdigris(), violet(), rust(), verdigris(), violet()]
+    let parts: u64 = 30
     for i in 0..parts {
         let a = i * (n - 1) / parts
         let b = umin((i + 1) * (n - 1) / parts + 3, n - 1)
@@ -143,134 +419,244 @@ fn Pad.long_tail(mut k: Pad, path: [V2], r0: f32, r1: f32) {
         k.claim(one)
         let way = path[umin(a + 4, n - 1)].sub(path[a]).norm()
         let turn = std.f32.atan2(way.y, way.x)
-        k.scrub([one.clone()], crayon(ultra(), 7.0).hard(0.92), Rub { turn: turn + 0.5, gap: 0.9, rag: 0.3 })
-        k.scrub([one.clone()], crayon(soot(), 6.4).hard(1.0), Rub { turn: turn + 1.2, gap: 0.52, rag: 0.6 })
+        k.scrub([one.clone()], crayon(sheen[i * 5 / parts], 7.0).hard(1.0), Rub { turn: turn + 0.4, gap: 0.8, rag: 0.3 })
+        k.scrub([one.clone()], crayon(soot(), 6.0).hard(1.0), Rub { turn: turn + 0.12, gap: 0.62, rag: 0.8 })
     }
-    k.sketch(l, crayon(soot(), 4.6).hard(1.0))
-    k.sketch(r, crayon(soot(), 4.6).hard(1.0))
     let long = length_of(path)
-    let far: f32 = 30.0
+    let m: f32 = -1.0
+    for edge in [l, r] {
+        m = -m
+        let far: f32 = 4.0
+        while far < long {
+            let t = far / long
+            let o = at_share(edge, t)
+            let u = heading_at(path, t)
+            let hair = k.luck.span(11.0, 24.0) * mix(1.0, 0.8, t)
+            let from = o.go(u.side(), -m * 4.0)
+            k.trace(smooth([from, from.go(u, hair * 0.55).go(u.side(), m * hair * 0.26), from.go(u, hair).go(u.side(), m * hair * 0.36)]), crayon(soot(), k.luck.span(3.0, 4.4)).hard(1.0).flick(hair * 0.7))
+            far += k.luck.span(4.0, 7.0)
+        }
+    }
+    let far: f32 = 58.0
     let i: u64 = 0
-    while far < long - 34.0 {
+    while far < long - 40.0 {
         let t = far / long
         let o = at_share(path, t)
-        let u = at_share(path, min(t + 0.006, 1.0)).sub(at_share(path, max(t - 0.006, 0.0))).norm()
+        let u = heading_at(path, t)
         let v = u.side()
-        let w = mix(r0, r1, t) * 1.02
-        if i % 4 == 0 {
-            let h = w * 0.62
-            let band = curve([Knot { p: o.go(u, -h).go(v, -w), hard: true }, Knot { p: o.go(u, -h + w * 0.16), hard: false }, Knot { p: o.go(u, -h).go(v, w), hard: true }, Knot { p: o.go(u, h).go(v, w), hard: true }, Knot { p: o.go(u, h + w * 0.16), hard: false }, Knot { p: o.go(u, h).go(v, -w), hard: true }], true)
+        let w = mix(r0, r1, t) * 0.96
+        if i % 3 == 0 {
+            let h = w * 0.58
+            let band = curve([Knot { p: o.go(u, -h).go(v, -w), hard: true }, Knot { p: o.go(u, -h + w * 0.20), hard: false }, Knot { p: o.go(u, -h).go(v, w), hard: true }, Knot { p: o.go(u, h).go(v, w), hard: true }, Knot { p: o.go(u, h + w * 0.20), hard: false }, Knot { p: o.go(u, h).go(v, -w), hard: true }], true)
             k.scrub([band.clone()], crayon(gilt(), fit(w * 0.26, 4.0, 7.0)).hard(1.0), Rub { turn: std.f32.atan2(v.y, v.x) + 0.2, gap: 0.42, rag: 0.2 })
             k.trace_ring(band, crayon(soot(), 3.4).hard(1.0))
-            for j in 0..3 { k.dot(o.go(v, (f(j) - 1.0) * w * 0.56), crayon(oxblood(), fit(w * 0.26, 4.0, 8.0)).hard(1.0)) }
+            for j in 0..3 { k.dot(o.go(v, (f(j) - 1.0) * w * 0.54).go(u, w * 0.09), crayon(soot(), fit(w * 0.26, 4.0, 8.0)).hard(1.0)) }
         } else {
-            for j in 0..2 { let e = (f(j) - 0.5) * w * 0.5; k.trace(smooth([o.go(u, e).go(v, -w * 0.80), o.go(u, e + w * 0.34), o.go(u, e).go(v, w * 0.80)]), chalk(if i % 4 == 2 { bone() } else { gilt() }, 2.8).hard(1.0)) }
-            if i % 4 == 2 { for m in [-0.42f32, 0.42] { k.dot(o.go(u, w * 0.85).go(v, m * w), chalk(bone(), 5.0).hard(1.0)) } }
+            for j in 0..5 {
+                let e = (f(j) - 2.0) * w * 0.38 + k.luck.sway(1.0)
+                let from = o.go(v, e).go(u, -w * 0.5 + abs(e) * 0.2)
+                k.trace(smooth([from, from.go(u, w * 0.4).go(v, e * 0.06), from.go(u, w * k.luck.span(0.7, 1.0)).go(v, e * 0.14)]), chalk(if i % 3 == 1 { bone() } else { gilt() }, 2.6).hard(1.0).flick(w * 0.5))
+            }
         }
-        far += mix(r0, r1, t) * 1.72
+        far += mix(r0, r1, t) * 1.66
         i += 1
     }
     k.at = home
 }
 
-fn Pad.spear_fence(mut k: Pad) {
+fn Pad.stars_joined(mut k: Pad, at: [V2], joins: [(u64, u64)], hue: V3) {
     let home = k.at
     k.at = Place {}
-    let d = k.depth
-    for i in 0..31 {
-        let x = 4.0 + f(i) * 39.8 + k.luck.sway(2.5)
-        let far = abs(x - 600.0) / 600.0
-        let high = 74.0 + 118.0 * far * far * far + (if i % 3 == 0 { 26.0 } else { 0.0 }) + k.luck.sway(5.0)
-        let top = v2(x + k.luck.sway(4.0), 1600.0 - high)
-        k.depth = d
-        k.iron(smooth([v2(x, 1612.0), v2(x + k.luck.sway(1.6), 1600.0 - high * 0.5), top]), 8.4, 6.4)
-        k.depth = d - 0.02
-        k.iron_leaf(top.add(v2(0.0, 5.0)), v2(k.luck.sway(0.05), -1.0), if i % 3 == 0 { 24.0 } else { 17.0 })
+    let line = pen(soot(), 2.2)
+    for q in joins {
+        let a = at[q.0]
+        let b = at[q.1]
+        let u = b.sub(a).norm()
+        k.tick(a.go(u, 13.0), b.go(u, -13.0), line)
     }
-    k.depth = d + 0.1
-    for q in [(1560.0f32, 7.4f32), (1588.0, 7.4)] {
-        let p: Vec<V2> = []
-        for i in 0..25 { let x = -12.0 + f(i) * 51.0; let far = abs(x - 600.0) / 600.0; p.push(v2(x, q.0 - 62.0 * far * far * far + k.luck.sway(1.4))) }
-        k.iron(smooth(p), q.1, q.1)
-    }
-    k.depth = d
+    for i in 0..at.len() { k.pulse(at[i], 1.0 + 0.44 * k.beat(3.0, -0.13 * f(i))); k.spark(at[i], if i % 3 == 0 { 12.0 } else { 9.0 }, k.luck.sway(0.2), if i % 4 == 1 { vermilion() } else { hue }); k.free(1) }
     k.at = home
 }
-
-fn Pad.moon_beads(mut k: Pad, path: [V2]) {
-    let home = k.at
-    k.at = Place {}
-    let long = length_of(path)
-    let far: f32 = 6.0
+fn Pad.ripples(mut k: Pad) {
+    let rows: [(f32, f32, f32, f32); 9] = [(330.0, 500.0, 1558.0, 5.0), (560.0, 800.0, 1552.0, 5.0), (860.0, 990.0, 1548.0, 4.0), (240.0, 420.0, 1576.0, 5.0), (460.0, 640.0, 1572.0, 5.0), (690.0, 900.0, 1570.0, 5.0), (370.0, 560.0, 1590.0, 4.0), (600.0, 760.0, 1588.0, 4.0), (800.0, 960.0, 1589.0, 4.0)]
     let i: u64 = 0
-    while far < long - 6.0 {
-        let c = at_share(path, far / long)
-        let r = if i % 5 == 2 { 7.4f32 } else if i % 5 == 0 || i % 5 == 4 { 3.6 } else { 5.0 }
-        k.scrub([blob(c, r, r, 0.0, 0.05, k.luck.seed())], chalk(if i % 5 == 2 { gilt() } else { bone() }, fit(r * 0.8, 2.6, 4.6)).hard(1.0), Rub { turn: 0.6, gap: 0.40, rag: 0.0 })
-        if i % 5 == 2 { k.trace_ring(blob(c, r + 1.0, r + 1.0, 0.0, 0.05, 3), crayon(soot(), 2.4).hard(1.0)) }
-        far += r * 2.0 + 4.6
+    k.roll(v2(1.0, 0.0), 4.6, 128.0, k.flow(5.0, 0.0))
+    for q in rows {
+        let ks: Vec<V2> = []
+        let n = ((q.1 - q.0) / 30.0).to_u64()
+        for j in 0..n + 1 { ks.push(v2(mix(q.0, q.1, f(j) / f(n)), q.2 + (if j % 2 == 0 { -q.3 } else { q.3 }) + k.luck.sway(1.4))) }
+        k.trace(smooth(ks), if i % 3 == 1 { crayon(verdigris(), 4.4).hard(1.0) } else if i % 3 == 2 { crayon(soot(), 3.4).hard(1.0) } else { crayon(reed(), 4.4).hard(1.0) })
         i += 1
     }
-    k.at = home
+    k.free(1)
+}
+
+struct Life { at: Place, moon: V2, r: f32, phase: f32, print: u64, coat: V3, kind: u32 }
+fn perch(way: [V2], from: f32, to: f32, x: f32) -> V2 {
+    let best: f32 = 1.0e9
+    let out = V2 {}
+    for i in 0..way.len() {
+        let t = f(i) / f(way.len() - 1)
+        if t < from || t > to { continue }
+        let far = abs(way[i].x - x)
+        if far < best {
+            best = far
+            let u = heading_at(way, t)
+            out = v2(x, way[i].y - (mix(29.0, 13.0, t) + 2.0) / max(abs(u.x), 0.4))
+        }
+    }
+    out
+}
+fn facing(p: V2, size: f32, back: bool) -> Place { if back { put_back(p.x, p.y, size, 0.0) } else { put(p.x, p.y, size, 0.0) } }
+fn the_eight(way: [V2]) -> Vec<Life> {
+    [
+        Life { at: facing(perch(way, 0.80, 0.94, 138.0), 0.84, true), moon: v2(76.0, 858.0), r: 55.0, phase: 0.18, print: 0, coat: gilt(), kind: CANDLE }
+        Life { at: facing(perch(way, 0.40, 0.76, 286.0), 0.90, true), moon: v2(136.0, 604.0), r: 76.0, phase: 0.36, print: 1, coat: vermilion(), kind: SHIP }
+        Life { at: facing(perch(way, 0.40, 0.76, 372.0), 0.90, true), moon: v2(214.0, 356.0), r: 86.0, phase: 0.62, print: 2, coat: verdigris(), kind: GLASS_OF_SAND }
+        Life { at: facing(v2(466.0, 1310.0), 0.90, true), moon: v2(398.0, 164.0), r: 96.0, phase: 0.86, print: 3, coat: gilt(), kind: TOWER }
+        Life { at: facing(v2(772.0, 1006.0), 0.86, false), moon: v2(772.0, 164.0), r: 96.0, phase: -0.86, print: 3, coat: vermilion(), kind: STAIR }
+        Life { at: facing(perch(way, 0.0, 0.10, 971.0), 0.90, false), moon: v2(944.0, 356.0), r: 86.0, phase: -0.62, print: 2, coat: gilt(), kind: ROSE }
+        Life { at: facing(perch(way, 0.0, 0.10, 1056.0), 0.90, false), moon: v2(1040.0, 604.0), r: 76.0, phase: -0.36, print: 1, coat: verdigris(), kind: TREE }
+        Life { at: facing(perch(way, 0.12, 0.40, 1072.0), 0.84, false), moon: v2(1125.0, 858.0), r: 55.0, phase: -0.18, print: 0, coat: vermilion(), kind: KEY }
+    ]
+}
+fn Pad.tail_way(k: Pad) -> Vec<V2> { k.path("936,1198 984,1170 1036,1148 1092,1158 1124,1210 1130,1292 1098,1380 1022,1446 900,1494 740,1519 560,1521 404,1503 270,1458 160,1386 92,1290 80,1196 118,1128 184,1118 224,1166 206,1222 162,1230") }
+
+fn Pad.tail_now(k: Pad, way: [V2]) -> Vec<V2> {
+    let out: Vec<V2> = []
+    if !k.live() { return out }
+    let n = way.len()
+    let hub = at_share(way, 0.76)
+    for i in 0..n {
+        let t = f(i) / f(n - 1)
+        let u = way[umin(i + 2, n - 1)].sub(way[if i >= 2 { i - 2 } else { 0 }]).norm()
+        let much = step(0.012, 0.20, t) * (11.0 + 13.0 * step(0.52, 0.92, t))
+        let q = way[i].go(u.side(), much * sin(TAU * (1.9 * t - 2.0 * k.now())))
+        out.push(hub.add(q.sub(hub).turn(0.17 * step(0.74, 1.0, t) * k.beat(2.0, 0.1))))
+    }
+    out
+}
+fn Pad.adrift(k: Pad, i: u64) -> V2 {
+    let a = unit(hash(i.to_u32() * 7 + 5))
+    v2(8.0 * k.beat(1.0, a) + 4.0 * k.beat(3.0, a * 1.7), 10.0 * k.beat(2.0, a * 2.3 + 0.2))
+}
+
+fn Pad.before_the_cat(mut k: Pad) -> Vec<V2> {
+    let hands: Vec<V2> = []
+    k.luck = dice(7151)
+    k.at = Place {}
+    let way = k.tail_way()
+    let now = k.tail_now(way)
+    k.depth = 4.0
+    k.follow(way, now)
+    k.long_tail(way, 29.0, 13.0)
+    k.unfollow()
+    let i: u64 = 0
+    for q in the_eight(way) {
+        k.depth = 3.0 + 0.01 * f(i)
+        let by = V2 {}
+        if k.live() && i != 3 && i != 4 {
+            k.follow(way, now)
+            by = k.carried(q.at.o).sub(q.at.o)
+            k.unfollow()
+        }
+        let a = unit(hash(i.to_u32() * 7 + 5))
+        k.act = Acting { near: 0.09 * k.beat(1.0, a) + 0.05 * k.beat(3.0, a * 1.7), far: 0.09 * k.beat(1.0, a) + 0.05 * k.beat(3.0, a * 1.7), nod: 0.09 * k.beat(2.0, a * 2.3), bob: 1.3 * k.beat(2.0, a * 2.3 + 0.2), left: 0.05 * k.beat(1.0, a), right: 0.05 * k.beat(1.0, a) }
+        k.slide(by)
+        k.folk(q.at, KITE, q.coat, soot(), pale_gold())
+        hands.push(k.beak)
+        k.free(1)
+        i += 1
+    }
+    k.act = Acting {}
+    k.depth = 2.0
+    let hair = chalk(gilt(), 3.0).hard(1.0)
+    let twitch = 0.10 * k.flit(5.0, 33) + 0.10 * (if k.live() { bump(k.flow(2.0, 0.3), 0.0, 0.03, 0.07) + bump(k.flow(2.0, 0.3), 0.07, 0.10, 0.15) } else { 0.0 })
+    i = 0
+    for one in ["566,712 604,694 654,684 712,688", "567,719 612,710 666,710 722,724", "565,726 604,728 652,738 700,762", "496,716 462,700 420,692 374,698", "496,723 456,716 410,718 364,734", "498,730 464,734 424,746 386,770"] {
+        if i < 3 { k.lean(v2(566.0, 719.0), v2(712.0, 719.0), -twitch) } else { k.lean(v2(496.0, 722.0), v2(372.0, 730.0), twitch) }
+        k.line(one, hair.flick(60.0))
+        k.free(1)
+        i += 1
+    }
+    hands
 }
 
 pub fn nine_lives(move cut: Cut) -> Pad {
     let k = Pad.new(71)
     k.paper = paper_of(7)
     k.cut = move cut
-    k.keep_stone(10.0, 4)
+    k.keep_stone(10.0, 3)
+    let marks = k.marks.len()
+    let touches = k.touches.len()
+    let hands = k.before_the_cat()
+    k.marks.truncate(marks)
+    k.touches.truncate(touches)
     k.luck = dice(7101)
-    k.depth = 12.0
-    let left = k.long_hand(put(212.0, 196.0, 0.98, 0.16))
-    let right = k.long_hand(put_back(988.0, 196.0, 0.98, -0.16))
-    let moons: [(f32, f32, f32, f32, u64, u64); 9] = [
-        (224.0, 962.0, 78.0, 0.16, 4, 1), (76.0, 822.0, 56.0, 0.36, 3, 0), (262.0, 738.0, 60.0, 0.55, 2, 1), (104.0, 590.0, 82.0, 0.80, 1, 0)
-        (1098.0, 566.0, 88.0, 1.0, 1, 0), (946.0, 716.0, 58.0, -0.78, 2, 1), (1112.0, 820.0, 74.0, -0.55, 3, 0), (952.0, 930.0, 62.0, -0.34, 4, 1), (1118.0, 1040.0, 50.0, 0.0, 0, 0)
-    ]
-    let prints: [Print; 4] = [Print { kind: CURLS, ground: bone(), figure: soot(), accent: vermilion(), size: 25.0, turn: 0.3, full: 1.0 }, Print { kind: SCALES, ground: gilt(), figure: oxblood(), accent: bone(), size: 20.0, turn: 0.2, full: 1.0 }, Print { kind: LATTICE, ground: bone(), figure: oxblood(), accent: soot(), size: 22.0, turn: 0.5, full: 1.0 }, Print { kind: DOTS, ground: gilt(), figure: soot(), accent: bone(), size: 18.0, turn: 0.4, full: 1.0 }]
-    let i: u64 = 0
-    for q in moons {
-        k.depth = 14.0 + 0.1 * f(i)
-        k.phase_moon(v2(q.0, q.1), q.2, q.3, prints[i % 4])
-        i += 1
-    }
-    k.depth = 13.0
-    let way = smooth(k.path("846,1160 930,1124 1030,1130 1110,1190 1138,1290 1094,1390 984,1452 820,1496 640,1516 450,1512 280,1480 152,1410 96,1306 124,1204 214,1156 300,1184 328,1262 286,1330 218,1330 190,1282 214,1244"))
-    k.long_tail(way, 31.0, 11.0)
-    k.depth = 14.0
-    let glass: Vec<V3> = [gilt(), vermilion(), lemon(), gilt(), bone(), vermilion()]
-    let roof = Print { kind: SCALES, ground: soot(), figure: gilt(), accent: bone(), size: 9.0, turn: 0.0, full: 0.6 }
-    let town: [(f32, f32, f32, f32, f32, f32, f32); 9] = [(372.0, 1486.0, 20.0, 96.0, 90.0, 0.10, 2.0), (330.0, 1478.0, 15.0, 60.0, 66.0, 0.16, 1.0), (412.0, 1494.0, 15.0, 54.0, 62.0, 0.06, 1.0), (252.0, 1452.0, 14.0, 44.0, 52.0, 0.24, 1.0), (292.0, 1466.0, 11.0, 34.0, 44.0, 0.20, 1.0), (916.0, 1448.0, 19.0, 84.0, 84.0, -0.18, 2.0), (960.0, 1434.0, 14.0, 52.0, 58.0, -0.22, 1.0), (1002.0, 1416.0, 12.0, 38.0, 46.0, -0.30, 1.0), (876.0, 1458.0, 12.0, 40.0, 48.0, -0.14, 1.0)]
-    for q in town { k.at = put(q.0, q.1, 1.0, q.5); k.pier(Pier { x: 0.0, half: q.2, high: q.3, neck: q.2 * 0.9, belfry: 0.0, tip: q.4, crook: k.luck.sway(4.0), floors: q.6.to_u64(), roof }, glass) }
     k.at = Place {}
-    k.depth = 30.0
-    let string_ = chalk(bone(), 2.7).hard(1.0)
-    i = 0
-    for q in moons {
-        let c = v2(q.0, q.1)
-        let from = if q.0 < 600.0 { right[4 - q.4 % 5] } else { left[4 - q.4 % 5] }
-        let u = from.sub(c).norm()
-        k.trace(edged([from, c.go(u, q.2 + 7.0)]), string_)
-        k.trace_ring(blob(c.go(u, q.2 + 9.0), 6.0, 6.0, 0.0, 0.05, 3), crayon(soot(), 3.0).hard(1.0))
+    let way = k.tail_way()
+    let prints: [Print; 4] = [Print { kind: CURLS, ground: bone(), figure: soot(), accent: vermilion(), size: 24.0, turn: 0.3, full: 1.0 }, Print { kind: SCALES, ground: gilt(), figure: soot(), accent: bone(), size: 20.0, turn: 0.2, full: 1.0 }, Print { kind: LATTICE, ground: bone(), figure: soot(), accent: vermilion(), size: 22.0, turn: 0.5, full: 1.0 }, Print { kind: DOTS, ground: gilt(), figure: soot(), accent: bone(), size: 18.0, turn: 0.4, full: 1.0 }]
+    let lives = the_eight(way)
+    let i: u64 = 0
+    for q in lives {
+        k.depth = 14.0 + 0.1 * f(i)
+        k.slide(k.adrift(i))
+        k.phase_moon(q.moon, q.r, q.phase, prints[q.print], q.kind)
+        k.free(1)
         i += 1
     }
-    for q in [(0u64, 4u64), (1, 3), (2, 2), (3, 1), (4, 0), (0, 0), (1, 1), (3, 3), (4, 4), (1, 2), (2, 1), (0, 2), (2, 0)] { k.trace(edged([left[q.0], right[q.1]]), string_) }
-    k.depth = 31.0
-    for one in [(3u64, 1u64, -26.0f32), (1, 2, 24.0), (2, 0, 34.0), (4, 5, -26.0), (5, 6, -34.0), (6, 7, 26.0), (7, 8, 24.0)] {
-        let a = v2(moons[one.0].0, moons[one.0].1)
-        let b = v2(moons[one.1].0, moons[one.1].1)
-        let u = b.sub(a).norm()
-        let from = a.go(u, moons[one.0].2 + 12.0)
-        let to = b.go(u, -moons[one.1].2 - 12.0)
-        k.moon_beads(smooth([from, from.lerp(to, 0.5).go(u.side(), one.2), to]))
+    k.depth = 20.0
+    k.halo_moon(v2(566.0, 640.0), 234.0)
+    let red = crayon(vermilion(), 3.2).hard(1.0)
+    i = 0
+    for q in lives {
+        let hand = q.at.of(v2(14.0, -122.0))
+        let knot = q.moon.add(hand.sub(q.moon).norm().mul(q.r + 12.0))
+        k.depth = 13.0
+        k.slide(k.adrift(i))
+        k.trace_ring(blob(knot, 5.6, 5.6, 0.0, 0.05, 3), crayon(soot(), 3.2).hard(1.0))
+        k.depth = 24.0
+        let mid = knot.lerp(hand, 0.5).add(v2(if i < 4 { -10.0 } else { 10.0 }, 0.0))
+        k.tow(knot, hand, hands[i].sub(k.adrift(i)))
+        k.trace(smooth([knot, mid, hand]), red)
+        k.free(2)
+        i += 1
     }
-    k.depth = 34.0
-    k.spear_fence()
-    k.depth = 32.0
-    for q in [(396.0f32, 604.0f32, 0.46f32, -0.20f32), (760.0, 560.0, 0.52, 0.22), (366.0, 860.0, 0.36, 0.14), (846.0, 838.0, 0.42, -0.12), (1040.0, 446.0, 0.40, 0.10), (150.0, 440.0, 0.44, -0.10), (70.0, 1090.0, 0.44, -0.2), (1030.0, 1290.0, 0.34, 0.2), (380.0, 1060.0, 0.34, 0.1), (900.0, 1050.0, 0.36, -0.16)] { k.bat(put(q.0, q.1, q.2, q.3), gilt()) }
+    k.depth = 16.0
+    for q in [(214.0f32, 1410.0f32, 0.92f32, 0.20f32), (1036.0, 1410.0, 0.98, -0.16)] {
+        let by = V2 {}
+        if k.live() {
+            let now = k.tail_now(way)
+            k.follow(way, now)
+            by = k.carried(v2(q.0, q.1)).sub(v2(q.0, q.1))
+            k.unfollow()
+        }
+        k.slide(by)
+        k.black_church(put(q.0, q.1, q.2, q.3))
+        k.free(1)
+    }
+    k.at = Place {}
+    k.depth = 26.0
+    for one in ["36,1640 30,1500 8,1330 -40,1180", "120,1640 100,1500 60,1330 64,1060", "250,1640 236,1540 270,1420 330,1330", "1176,1640 1186,1500 1180,1340 1214,1160", "1090,1640 1110,1540 1168,1440 1230,1370", "330,1640 300,1590 210,1540 120,1530", "880,1640 910,1590 1000,1560 1100,1560"] { k.reed_blade(smooth(k.path(one)), 15.0); k.depth += 0.1 }
+    k.depth = 28.0
+    for q in [(14.0f32, 26.0f32, 1080.0f32, 12.0f32, -8.0f32), (58.0, 46.0, 1190.0, 11.0, -14.0), (1186.0, 1168.0, 1110.0, 12.5, 12.0)] { k.cattail(v2(q.0, 1640.0), v2(q.1, q.2), q.3, q.4); k.depth += 0.1 }
+    k.depth = 12.0
+    if k.live() { k.swallows_fly() } else { for q in [(70.0f32, 456.0f32, 0.46f32, -0.30f32, false), (880.0, 540.0, 0.52, 0.24, true), (586.0, 116.0, 0.62, -0.12, false), (918.0, 830.0, 0.46, -0.25, false), (352.0, 960.0, 0.46, 0.2, true)] { k.swallow(if q.4 { put_back(q.0, q.1, q.2, q.3) } else { put(q.0, q.1, q.2, q.3) }, 1.0) } }
+    k.depth = 30.0
+    k.ripples()
+    k.stars_joined([v2(36.0, 128.0), v2(84.0, 82.0), v2(158.0, 66.0), v2(224.0, 104.0), v2(170.0, 152.0), v2(92.0, 166.0), v2(258.0, 60.0), v2(262.0, 150.0)], [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0), (3, 6), (3, 7), (6, 7)], gilt())
+    k.stars_joined([v2(1164.0, 118.0), v2(1112.0, 92.0), v2(1062.0, 130.0), v2(1000.0, 158.0), v2(944.0, 204.0), v2(1034.0, 52.0), v2(966.0, 44.0), v2(1070.0, 210.0)], [(0, 1), (1, 2), (2, 3), (3, 4), (1, 5), (5, 6), (5, 2), (2, 7)], gilt())
     k.depth = 60.0
-    k.strew(Strew { least: 4.0, most: 15.0, count: 70 }, [A_STAR, BIG_STAR, A_STAR, SOME_DOTS], [bone(), gilt(), soot(), bone()])
+    let i: u64 = 0
+    for g in k.spots(Strew { least: 4.0, most: 17.0, count: 64 }) {
+        let hue = if i % 3 == 0 { gilt() } else if i % 3 == 1 { bone() } else { vermilion() }
+        if g.1 > 8.0 { k.pulse(g.0, 1.0 + 0.40 * k.beat(3.0, g.0.x * 0.0131)); k.spark(g.0, g.1 * 0.90, k.luck.sway(0.3), hue); k.free(1) } else { k.dot(g.0, crayon(if i % 2 == 0 { soot() } else { gilt() }, g.1 * 0.8).hard(1.0)) }
+        i += 1
+    }
     k.paste()
+    let _ = k.before_the_cat()
     k.depth = 0.0
     k
 }
+
+fn heading_at(path: [V2], t: f32) -> V2 { at_share(path, min(t + 0.012, 1.0)).sub(at_share(path, max(t - 0.012, 0.0))).norm() }

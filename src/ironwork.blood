@@ -99,6 +99,11 @@ pub fn Pad.gargoyle(mut k: Pad, at: Place) -> V2 {
     let d = k.depth
     let ink = crayon(soot(), 4.4).hard(1.0)
     let cut_ = blade(2.6).hard(0.96)
+    let hand = own.hand()
+    let up_ = k.rouse()
+    k.press(own.of(v2(-30.0, 60.0)), own.y, 1.0 + 0.012 * k.beat(3.0, 0.0), 1.0)
+    k.lean(own.of(v2(-84.0, -66.0)), own.of(v2(-214.0, -76.0)), hand * (0.055 * k.beat(2.0, 0.15) + 0.020 * k.beat(5.0, 0.4) + 0.16 * up_))
+    k.lean(own.of(v2(4.0, -66.0)), own.of(v2(62.0, -250.0)), hand * (0.10 * k.beat(3.0, 0.1) - 0.20 * up_ + 0.13 * up_ * k.beat(12.0, 0.0)))
     k.depth = d + 0.4
     for one in ["-40,-86! -28,-150 4,-214 58,-262! 60,-214 74,-190 104,-176! 88,-140 86,-118 98,-88! 70,-74 52,-54 44,-24! 14,-44 -14,-58"] {
         let wing_ = k.area(one)
@@ -107,6 +112,8 @@ pub fn Pad.gargoyle(mut k: Pad, at: Place) -> V2 {
         for rib_ in ["-30,-92 10,-160 56,-256", "-24,-84 36,-138 100,-174", "-18,-76 40,-94 94,-90", "-14,-66 14,-54 42,-30"] { k.line(rib_, cut_) }
         for vein_ in ["22,-190 34,-168 52,-162", "52,-126 58,-112 74,-104", "10,-132 24,-116 44,-112"] { k.line(vein_, cut_.wider(2.0)) }
     }
+    k.free(1)
+    k.lean(own.of(v2(40.0, 10.0)), own.of(v2(52.0, 150.0)), 0.20 * k.beat(2.0, 0.3) + 0.06 * k.beat(5.0, 0.0))
     k.depth = d + 0.3
     let tail = smooth(k.path("34,2 62,34 58,76 32,104 28,136 48,150"))
     let (tl, tr) = sides(tail, { t => 9.0 - 5.0 * t })
@@ -116,6 +123,7 @@ pub fn Pad.gargoyle(mut k: Pad, at: Place) -> V2 {
     let barb = k.area("42,140! 70,138 92,156! 66,158 52,174! 50,158")
     k.mass(barb[0], 0.4)
     k.sketch_ring(barb[0], ink)
+    k.free(1)
     k.depth = d
     let body = k.area("48,16! 58,-18 40,-52 6,-76 -34,-92 -70,-98 -96,-90! -112,-112 -138,-126 -166,-124! -172,-108 -196,-94 -228,-88 -240,-76! -214,-72 -190,-66 -176,-58! -190,-46 -210,-34 -222,-20! -196,-22 -170,-30 -150,-44 -126,-50 -104,-46 -90,-24 -84,6 -92,28! -66,30 -52,28 -56,6 -44,-14 -20,-10 -10,14 -22,30! 10,32 34,30")
     k.mass(body[0], 0.7)
@@ -129,7 +137,10 @@ pub fn Pad.gargoyle(mut k: Pad, at: Place) -> V2 {
     for one in ["-140,-96 -120,-84 -104,-66 -96,-44", "-92,-78 -70,-66 -58,-46 -56,-26", "-60,-82 -40,-68 -30,-50 -30,-34", "-20,-72 2,-56 12,-36 10,-20", "14,-60 32,-40 36,-14 28,8", "-226,-82 -200,-80 -184,-88 -172,-96", "-84,30 -92,46 -88,62", "-16,32 -18,46 -10,58", "-120,-72 -134,-62 -150,-58"] { k.line(one, cut_) }
     k.depth = d
     k.at = home
-    own.of(v2(-196.0, -58.0))
+    let mouth = own.of(v2(-196.0, -58.0))
+    k.beak = k.carried(mouth).sub(mouth)
+    k.free(2)
+    mouth
 }
 
 pub fn Pad.thistle(mut k: Pad, foot: V2, top: V2, size: f32, bloom: V3) {
@@ -140,6 +151,7 @@ pub fn Pad.thistle(mut k: Pad, foot: V2, top: V2, size: f32, bloom: V3) {
     let leaf_ = verdigris()
     let bend_ = (top.x - foot.x) * 0.4
     let stem = smooth([foot, foot.lerp(top, 0.34).add(v2(-bend_ * 0.7, 0.0)), foot.lerp(top, 0.70).add(v2(-bend_ * 0.4, 0.0)), top])
+    k.lean(foot, top, k.wind(top, 0.095))
     k.depth = d + 0.1
     for i in 0..5 {
         let t = 0.10 + 0.16 * f(i)
@@ -163,10 +175,12 @@ pub fn Pad.thistle(mut k: Pad, foot: V2, top: V2, size: f32, bloom: V3) {
             if side == 0 { teeth.push(Knot { p: at_share(rib, 1.0), hard: true }) }
         }
         let one = curve(teeth, true)
+        k.lean(o, o.go(way, long), k.wind(o, 0.20))
         k.claim(one)
         k.scrub([one.clone()], crayon(leaf_, 5.0).hard(1.0), Rub { turn: std.f32.atan2(way.y, way.x) + 0.6, gap: 0.46, rag: 0.2 })
         k.sketch_ring(one, ink)
         k.trace(rib, chalk(bone(), 2.8).hard(1.0).flick(12.0))
+        k.free(1)
     }
     k.depth = d
     k.iron(stem, 10.0, 7.0)
@@ -186,6 +200,7 @@ pub fn Pad.thistle(mut k: Pad, foot: V2, top: V2, size: f32, bloom: V3) {
     k.pattern([cup.clone()], Print { kind: LATTICE, ground: leaf_, figure: soot(), accent: bone(), size: size * 0.22, turn: 0.78 + std.f32.atan2(up.y, up.x), full: 1.0 })
     k.sketch_ring(cup, ink)
     for i in 0..7 { let a = -0.2 + f(i) / 6.0 * (PI + 0.4); let u = v.mul(cos(a)).go(up, -sin(a) * 0.8); k.tick(top.go(up, size * 0.26).go(u, size * 0.46), top.go(up, size * 0.26).go(u, size * 0.68), ink) }
+    k.free(1)
     k.depth = d
     k.at = home
 }

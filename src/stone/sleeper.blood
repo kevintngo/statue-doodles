@@ -188,5 +188,5 @@ fn sleeper(cell: f32, frames: u64) -> Scene needs { std.tasks.Tasks } {
         Rift { at: v3(1010.0, 1400.0, 0.0), n: v3(-0.80, 0.56, 0.20).norm(), far: 110.0, wide: 0.60, seed: 1731 }
         Rift { at: v3(170.0, 1240.0, 0.0), n: v3(0.70, 0.66, 0.26).norm(), far: 46.0, wide: 0.40, seed: 1741 }
     ]
-    Scene { b, small: k, faces, quiet: 0.9, at: v2(0.0, 960.0), size: v2(1200.0, 640.0), room: studio(), cloth: [], cw: 0, ch: 0, note: "" }
+    Scene { b, small: k, faces, quiet: 0.9, at: v2(0.0, 960.0), size: v2(1200.0, 640.0), room: studio(), cloth: [], cw: 0, ch: 0, note: "", sea: -1.0 }
 }

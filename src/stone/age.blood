@@ -263,7 +263,7 @@ pub fn stained(v: Vein, q: Grain, s: V3, calm: f32, sea: f32) -> Vein {
     let deep = step(0.12, 0.78, q.nook + 0.26 * patch + 0.10 * speck) * worn_off
     let hollow = step(-0.05, -0.50, w.ridge + 0.06 * speck) * (1.0 - 0.5 * calm)
     c = c.lerp(v3(0.205, 0.155, 0.110), max(deep * 0.88, hollow * 0.72) * (1.0 - 0.35 * calm))
-    if sea > 0.0 { c = grown_over(c, w, s, sea * quiet, patch + 0.45 * far, speck) }
+    if sea > 0.0 { c = grown_over(c, w, s, sea * quiet, patch + 0.45 * far, speck) } else if sea < 0.0 { c = mossy(c, w, s, -sea * quiet, patch + 0.45 * far, speck, q.nook) }
     let (l, kind) = lichen(s)
     let lying = step(0.16, 0.40, w.rain + 0.12 * patch) * quiet
     if l > 0.0 && lying > 0.0 {
@@ -306,6 +306,21 @@ fn grown_over(c: V3, w: Wear, s: V3, sea: f32, patch: f32, speck: f32) -> V3 {
     k = k.lerp(v3(0.50, 0.27, 0.29).mul(1.0 + 0.22 * speck), crust * 0.46)
     k = k.lerp(v3(0.80, 0.66, 0.64), rim * 0.42)
     k
+}
+fn mossy(c: V3, w: Wear, s: V3, damp: f32, patch: f32, speck: f32, nook: f32) -> V3 {
+    let one = v3(1.0, 1.0, 1.0)
+    let where_ = step(-0.10, 0.26, noise3(s.x * 0.0095, s.y * 0.0095, s.z * 0.0095, 1293))
+    let film = step(0.06, 0.52, patch + 0.20 * speck) * step(0.10, 0.60, w.rain + 0.14 * patch) * damp * (0.25 + 0.75 * where_)
+    let k = c.per(one.lerp(v3(0.66, 0.74, 0.50), film * 0.54))
+    let thread = noise3(s.x * 0.22, s.y * 0.016, s.z * 0.22, 1281)
+    let run = step(0.50, 0.80, w.soak + 0.26 * thread + 0.05 * speck) * damp * (0.30 + 0.70 * where_)
+    k = k.per(one.lerp(v3(0.40, 0.52, 0.30), run * 0.74))
+    let deep = max(step(-0.04, -0.46, w.ridge + 0.09 * speck), step(0.52, 1.0, nook + 0.18 * patch + 0.10 * speck)) * damp * (0.45 + 0.55 * where_)
+    k = k.lerp(v3(0.075, 0.115, 0.050).mul(1.0 + 0.5 * speck), deep * 0.80)
+    let field = cloud3(s, 0.055, 1291, 4) + 0.42 * step(0.10, 0.75, nook) + 0.16 * step(0.05, -0.35, w.ridge) + 0.06 * speck
+    let tuft = step(0.33, 0.43, field) * step(0.0, 0.30, where_) * damp
+    let pile = noise3(s.x * 0.9, s.y * 0.9, s.z * 0.9, 1295)
+    k.lerp(v3(0.120, 0.180, 0.058).lerp(v3(0.270, 0.320, 0.105), sat(0.4 + 0.9 * pile)).mul(1.0 + 0.4 * speck), tuft * 0.88)
 }
 fn lichen(s: V3) -> (f32, f32) {
     let size: f32 = 11.0

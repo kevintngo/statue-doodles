@@ -4,7 +4,7 @@ namespace doodle
 pub struct Touch { pub x: f32, pub y: f32, pub w: f32, pub p: f32 }
 
 @derive(Copy)
-pub struct Mark { pub from: u32, pub count: u32, pub kind: u32, pub color: V3, pub seed: u32 }
+pub struct Mark { pub from: u32, pub count: u32, pub kind: u32, pub color: V3, pub seed: u32, pub own: u32 = 0 }
 
 @derive(Copy)
 pub struct Place { pub x: V2 = V2 { x: 1.0 }, pub y: V2 = V2 { y: 1.0 }, pub o: V2 = V2 {} }
@@ -29,6 +29,19 @@ pub struct Pad {
     pub at: Place
     pub cut: Cut
     pub paper: V3
+    pub own: u32 = 0
+    pub shade: f32 = 0.0
+    pub moves: Vec<Motion>
+    pub curves: Vec<V2>
+    pub lane_from: u64 = 0
+    pub lane_to: u64 = 0
+    pub fade: f32 = 1.0
+    pub wheel: f32 = 0.0
+    pub seed: u32 = 0
+    pub watch: V2 = V2 { x: 598.0, y: 420.0 }
+    pub beak: V2 = V2 {}
+    pub act: Acting = Acting {}
+    pub stride: f32 = 0.0
 }
 
 pub const KEEP_W: u64 = 1200
@@ -36,7 +49,7 @@ pub const KEEP_H: u64 = 1600
 pub const FAR: f32 = 1000.0
 
 pub fn Pad.new(seed: u32) -> Pad {
-    Pad { touches: [], marks: [], luck: dice(seed), keep: Vec.filled<f32>(KEEP_W * KEEP_H, FAR), depth: 0.0, at: Place {}, cut: Cut.none(), paper: cream() }
+    Pad { touches: [], marks: [], luck: dice(seed), keep: Vec.filled<f32>(KEEP_W * KEEP_H, FAR), depth: 0.0, at: Place {}, cut: Cut.none(), paper: cream(), moves: [], curves: [] }
 }
 
 @inline
@@ -46,6 +59,11 @@ pub fn Pad.taken(k: Pad, x: f32, y: f32) -> bool {
 }
 
 pub fn Pad.reserve(mut k: Pad, shape: [V2], depth: f32) {
+    if k.live() {
+        if k.fade > 0.55 { k.block([k.bent(q, false) for q in shape], depth) }
+    } else { k.block(shape, depth) }
+}
+fn Pad.block(mut k: Pad, shape: [V2], depth: f32) {
     let y0 = HIGH
     let y1: f32 = 0.0
     for q in shape {
@@ -106,7 +124,8 @@ pub fn Pad.run(mut k: Pad, path: [V2], s: Stick) {
     for i in 0..n {
         let q = path[i]
         if i > 0 { far += q.sub(path[i - 1]).len() }
-        let hidden = k.taken(q.x + sx + noise1(far * 0.05, seed) * 2.0, q.y + sy)
+        let at = if k.live() { k.bent(q, true) } else { q }
+        let hidden = k.lost(at) || k.taken(at.x + sx + noise1(far * 0.05, seed) * 2.0, at.y + sy)
         if hidden {
             k.close(mut from, s, seed)
             continue
@@ -115,15 +134,15 @@ pub fn Pad.run(mut k: Pad, path: [V2], s: Stick) {
         let b = sat((total - far) / max(lift, 0.01))
         let ends = min(0.42 + 0.58 * sqrt(a), 0.22 + 0.78 * sqrt(b))
         let lean = 1.0 + noise1(far * 0.021 + 3.1, seed) * 0.26 + noise1(far * 0.09, seed + 5) * 0.10
-        let p = s.press * ends * lean
-        k.touches.push(Touch { x: q.x, y: q.y, w: s.wide * (0.62 + 0.38 * ends) * (0.90 + 0.16 * lean - 0.06), p })
+        let p = s.press * ends * lean * k.fade
+        k.touches.push(Touch { x: at.x, y: at.y, w: s.wide * (0.62 + 0.38 * ends) * (0.90 + 0.16 * lean - 0.06), p })
     }
     k.close(mut from, s, seed)
 }
 fn Pad.close(mut k: Pad, mut from: u64, s: Stick, seed: u32) {
     let count = k.touches.len() - from
     if count >= 2 {
-        k.marks.push(Mark { from: from.to_u32(), count: count.to_u32(), kind: s.kind, color: s.color, seed })
+        k.marks.push(Mark { from: from.to_u32(), count: count.to_u32(), kind: s.kind, color: s.color, seed, own: k.own })
     } else if count == 1 {
         k.touches.truncate(from)
     }
@@ -131,6 +150,10 @@ fn Pad.close(mut k: Pad, mut from: u64, s: Stick, seed: u32) {
 }
 
 pub fn Pad.keep_stone(mut k: Pad, depth: f32, margin: u64) {
+    if k.cut.reel.stone.len() > 0 {
+        k.keep = k.cut.reel.stone.clone()
+        return
+    }
     let hit = Vec.filled<bool>(KEEP_W * KEEP_H, false)
     for y in 0..KEEP_H { for x in 0..KEEP_W { hit[y * KEEP_W + x] = k.cut.solid(f(x) + 0.5, f(y) + 0.5) > 0.3 } }
     for y in 0..KEEP_H {
@@ -159,6 +182,7 @@ pub fn Pad.keep_stone(mut k: Pad, depth: f32, margin: u64) {
             if last <= margin { k.hold(x, y, depth) }
         }
     }
+    if k.live() { k.cut.reel.stone = k.keep.clone() }
 }
 @inline
 fn Pad.hold(mut k: Pad, x: u64, y: u64, depth: f32) {

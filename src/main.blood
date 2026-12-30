@@ -17,6 +17,7 @@ fn keep(done: image.Image, to: str) needs { std.sys.Fs } fails { std.sys.IoError
     }
 }
 
+fn umax_(n: u64) -> u64 { if n > 1 { n } else { 1 } }
 pub fn main() fails { std.sys.IoError, image.Error } {
     provide { std.sys.Host, std.tasks.PoolTasks } {
         let t0 = std.perf.now_ns()
@@ -35,12 +36,52 @@ pub fn main() fails { std.sys.IoError, image.Error } {
             say("took statue ${args[0][5..]} at ${cut.w} x ${cut.h} in ${(std.perf.now_ns() - t0) / 1000000} ms\n")?
             return
         }
+        if args[0].starts_with("film-") {
+            let zoom_ = number(args, 1, 1.8)
+            let name = args[0][5..]
+            let n = std.num.parse_u64(name) ?? 1
+            let kept = std.sys.Fs.read(".tools/statue-${doodle.statue_of(n)}.bin")?
+            let win = doodle.Window { w: (doodle.WIDE * zoom_).to_u64(), h: (doodle.HIGH * zoom_).to_u64(), ox: 0.0, oy: 0.0, zoom: zoom_ }
+            let cut = doodle.unpack(kept)
+            cut.wind(0)
+            cut = doodle.drawing(name, move cut).cut
+            let every = umax_(number(args, 4, 1.0).to_u64())
+            let j = number(args, 2, 0.0).to_u64()
+            while j < number(args, 3, 150.0).to_u64() {
+                cut.wind(j)
+                let pad = doodle.drawing(name, move cut)
+                std.sys.Stdio.write_out(doodle.halved(doodle.rub_all(pad, win), win.w))?
+                cut = pad.cut
+                j += every
+            }
+            return
+        }
+        if args[0] == "reel" {
+            let film = doodle.open_film()
+            let i = number(args, 1, 0.0).to_u64()
+            let every = umax_(number(args, 3, 1.0).to_u64())
+            while i < doodle.umin(number(args, 2, 99999.0).to_u64(), film.len()) {
+                std.sys.Stdio.write_out(film.show(i)?)?
+                i += every
+            }
+            return
+        }
+        if args[0] == "score" {
+            let piece = doodle.compose()
+            if args.len() > 3 { std.sys.Fs.write(args[3], std.bytes.of_str(piece.notes()))? }
+            let piano = doodle.open_piano(args[2])?
+            let cellos = doodle.open_cellos(args[2])?
+            std.sys.Fs.write(args[1], piece.play(piano, cellos, -15.0).pack())?
+            say("played ${piece.strikes.len()} piano notes and ${piece.strokes.len()} cello notes, ${piece.long} seconds, in ${(std.perf.now_ns() - t0) / 1000000} ms\n")?
+            return
+        }
         let left = number(args, 3, 0.0)
         let top = number(args, 4, 0.0)
         let wide = number(args, 5, doodle.WIDE)
         let high = number(args, 6, doodle.HIGH)
         let none: Vec<u8> = []
-        let kept = std.sys.Fs.read(".tools/statue-${args[0]}.bin") ?? none
+        let n = std.num.parse_u64(args[0]) ?? 1
+        let kept = std.sys.Fs.read(".tools/statue-${doodle.statue_of(n)}.bin") ?? none
         let pad = doodle.drawing(args[0], if kept.len() > 28 { doodle.unpack(kept) } else { doodle.Cut.none() })
         let t1 = std.perf.now_ns()
         let win = doodle.Window { w: (wide * zoom).to_u64(), h: (high * zoom).to_u64(), ox: left, oy: top, zoom }

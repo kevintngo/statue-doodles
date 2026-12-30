@@ -2,19 +2,17 @@ namespace doodle
 
 pub const BRONZE: u32 = 20
 pub const GLASS: u32 = 30
+pub const CALM: u32 = 32
 pub const INLAY: u32 = 31
+pub const RAW: u32 = 33
 pub const GLAZE: u32 = 40
 pub const CLAY: u32 = 41
 pub const MEND: u32 = 42
-pub const AMBER: u32 = 50
-pub const HUSK: u32 = 51
-pub const CRUST: u32 = 60
-pub const AGATE: u32 = 61
+pub const GEODE: u32 = 60
 pub const CRYSTAL: u32 = 62
-pub const EMBER: u32 = 63
-pub const SLIVER: u32 = 64
 
-@inline(always) pub fn is_clear(stuff: u32) -> bool { stuff == GLASS || stuff == AMBER || stuff == CRYSTAL || stuff == SLIVER }
+@inline(always) pub fn is_black(stuff: u32) -> bool { stuff == GLASS || stuff == CALM }
+@inline(always) pub fn is_clear(stuff: u32) -> bool { is_black(stuff) || stuff == CRYSTAL }
 @inline fn fade3(x: f32, c: V3) -> V3 { v3(std.f32.exp(-x * c.x), std.f32.exp(-x * c.y), std.f32.exp(-x * c.z)) }
 @inline fn at3(p: V3, k: f32, seed: u32) -> f32 { noise3(p.x * k, p.y * k, p.z * k, seed) }
 
@@ -29,25 +27,51 @@ fn slope(p: V3, k: f32, seed: u32) -> V3 {
 }
 @inline fn leaned(n: V3, g: V3) -> V3 { n.sub(g.go(n, -g.dot(n))).norm() }
 
-fn honey(p: V3) -> f32 {
-    let w = p.add(v3(at3(p, 0.012, 2501), at3(p, 0.012, 2502), at3(p, 0.012, 2503)).mul(26.0))
-    let swirl = noise3(w.x * 0.020, w.y * 0.052, w.z * 0.03, 2505)
-    let thin = noise3(w.x * 0.055, w.y * 0.16, w.z * 0.08, 2506)
-    let y = (p.x - 224.265) * 0.08438 + (p.y - 415.441) * 0.98877 - p.z * 0.12334
-    let foot = step(-5.0, 3.0, y) * step(34.0, 16.0, y)
-    (2.2 + 2.4 * step(-0.40, 0.50, swirl + 0.35 * thin)) * mix(1.0, 0.13, foot)
+pub fn facet_light(n: V3, own: f32) -> f32 {
+    let through = n.dot(v3(0.66, 0.52, 0.54))
+    (0.24 + 1.85 * step(-0.30, 0.95, through) * step(-0.30, 0.95, through)) * (0.62 + 0.85 * own)
 }
+pub fn edge_light(p: V3, n: V3, w: Wear) -> V3 {
+    let near = min(w.tear, min(w.flow, w.soak))
+    let lit = step(-0.15, 0.50, at3(p, 0.09, 2631) + 0.5 * at3(p, 0.5, 2632))
+    v3(0.60, 0.46, 0.90).mul(step(0.15, 0.02, near) * (0.02 + 0.30 * lit * lit)).add(v3(0.058, 0.040, 0.120).mul(power(max(n.dot(v3(-0.58, -0.50, 0.64)), 0.0), 5.0) * (0.35 + 1.1 * w.chip)))
+}
+pub fn settled(p: V3, n: V3) -> f32 {
+    let up = step(0.42, 0.98, -n.y + 0.16 * at3(p, 0.05, 2611))
+    let film = 0.030 * up * (0.70 + 0.55 * at3(p, 0.11, 2612))
+    let mote = step(0.60, 0.74, at3(p, 1.7, 2613)) * step(0.05, 0.60, up) * 0.045
+    max(film + mote, 0.0)
+}
+fn raw_glass(s: V3, n: V3, turns: u64) -> Skin {
+    if turns > 1 { return Skin { c: v3(0.022, 0.024, 0.022), n } }
+    let up = step(0.35, 0.95, -n.y)
+    let bloom = step(0.05, 0.55, at3(s, 0.030, 2621) + 0.45 * at3(s, 0.11, 2622))
+    let dust = 0.020 * up * (0.75 + 0.5 * at3(s, 0.13, 2623)) + 0.007 * bloom + 0.05 * step(0.58, 0.74, at3(s, 1.4, 2624)) * up
+    let hue = v3(0.009, 0.011, 0.010).lerp(v3(0.026, 0.016, 0.009), step(-0.1, 0.5, at3(s, 0.018, 2625)))
+    Skin { c: hue.add(v3(0.92, 1.0, 0.90).mul(dust)), n: leaned(n, slope(s, 0.06, 2626).mul(0.50).add(slope(s, 0.5, 2627).mul(0.035))), coat: 0.72, polish: mix(0.15, 0.30, bloom) + 0.12 * up }
+}
+
 pub fn soaked(stuff: u32, p: V3, dir: V3, far: f32) -> V3 {
-    if stuff == GLASS { return fade3(far, v3(0.34, 0.60, 0.86)) }
-    if stuff == AMBER {
-        let sum: f32 = 0.0
-        for i in 0..3 { sum += honey(p.go(dir, far * (f(i) + 0.5) / 3.0)) }
-        return fade3(far * sum / 3.0, v3(0.0085, 0.054, 0.185))
-    }
-    if stuff == SLIVER { return fade3(far * 0.80, v3(0.056, 0.118, 0.017)) }
+    if is_black(stuff) { return fade3(far, v3(0.42, 0.56, 0.72)) }
     let q = p.go(dir, far * 0.5).sub(v3(196.667, 186.667, 0.0))
-    let tip = step(84.0, 70.0, q.len())
-    fade3(far * (0.14 + 0.95 * tip), v3(0.056, 0.118, 0.017))
+    let tip = step(84.0, 72.0, q.len())
+    let own = 0.55 + 1.3 * step(-0.35, 0.45, at3(q, 0.085, 2641))
+    fade3(far * (0.26 + 0.80 * tip) * own, v3(0.056, 0.118, 0.017))
+}
+
+pub fn aurora(p: V3, n: V3, dir: V3) -> V3 {
+    let sum: f32 = 0.0
+    for q in [(v3(-0.78, -0.30, 0.55), 1.0f32), (v3(0.80, -0.16, 0.58), 0.70), (v3(-0.10, -0.90, 0.42), 0.40)] {
+        let h = q.0.sub(dir).norm()
+        sum += q.1 * power(max(n.dot(h), 0.0), 14.0)
+    }
+    let w = p.add(v3(at3(p, 0.008, 2601), at3(p, 0.008, 2602), at3(p, 0.008, 2603)).mul(46.0))
+    let t = std.f32.fract(w.x * 0.0052 + w.y * 0.0092 + w.z * 0.0044 + 40.0) * 4.0
+    let hues: [V3; 5] = [v3(0.62, 0.44, 0.13), v3(0.16, 0.42, 0.20), v3(0.06, 0.34, 0.42), v3(0.30, 0.13, 0.46), v3(0.62, 0.44, 0.13)]
+    let i = umin(t.to_u64(), 3)
+    let hue = hues[i].lerp(hues[i + 1], step(0.0, 1.0, t - f(i)))
+    let fine = 0.80 + 0.20 * sin(t * 13.0 + 5.0 * at3(p, 0.03, 2604)) + 0.10 * at3(p, 0.2, 2605)
+    hue.mul(sum * fine * 0.21)
 }
 
 fn bronze(s: V3, n: V3, w: Wear, turns: u64) -> Skin {
@@ -98,7 +122,8 @@ fn porcelain(s: V3, n: V3, w: Wear, turns: u64) -> Skin {
         let old = step(-0.05, 0.35, at3(s, 0.012, 2176) + 0.3 * at3(s, 0.05, 2177))
         c = c.lerp(v3(0.42, 0.33, 0.24), step(0.016, 0.004, net) * (0.20 + 0.45 * old))
         c = c.lerp(v3(0.70, 0.64, 0.52), old * 0.22)
-        c = c.lerp(v3(0.33, 0.028, 0.022), w.flow * 0.90)
+        let rouge = 0.90 + 0.10 * at3(s, 0.30, 2180) + 0.05 * at3(s, 1.1, 2183)
+        c = c.lerp(v3(0.33, 0.028, 0.022), step(0.24, -0.24, w.flow + 0.10 * at3(s, 0.45, 2188)) * min(rouge, 0.96))
         let brush = 0.72 + 0.5 * at3(s, 0.16, 2178) + 0.2 * at3(s, 0.9, 2179)
         c = c.lerp(v3(0.016, 0.060, 0.042), step(0.22, -0.22, w.rain) * min(max(brush, 0.35), 1.0) * 0.96)
         c = c.lerp(v3(0.030, 0.034, 0.030), sat(w.crack) * 0.93)
@@ -106,37 +131,55 @@ fn porcelain(s: V3, n: V3, w: Wear, turns: u64) -> Skin {
     Skin { c, n: leaned(n, slope(s, 0.05, 2121).mul(0.16)), coat: 1.0, polish: 0.04, thin: 0.14 }
 }
 
-fn moon_skin(s: V3, n: V3, w0: Wear, turns: u64) -> Skin {
-    let q = s.sub(v3(196.667, 186.667, 0.0))
-    let loose_ = w0.ridge > 0.5
-    let r = if loose_ { w0.soak } else { q.len() }
-    let out_ = if loose_ { w0.seep } else { n.dot(q) / r }
-    let deep = 100.0 - r + 1.6 * at3(q, 0.05, 2181)
-    let inner = 100.0 - 15.0 + (if loose_ { 0.0 } else { 3.4 * noise3(q.x / r * 6.0, q.y / r * 6.0, q.z / r * 6.0, 10321) })
-    if deep < 4.6 || out_ > 0.80 {
-        let a = cloud3(s, 0.030, 2151, 5)
-        let b = cloud3(q.mul(1.0 / r), 1.5, 2156, 3)
-        let g = slope(s, 0.22, 2152).mul(0.8).add(slope(s, 0.7, 2153).mul(0.30)).add(slope(s, 1.9, 2154).mul(0.10))
-        let c = v3(0.155, 0.158, 0.185).lerp(v3(0.60, 0.59, 0.58), step(-0.24, 0.26, b + 0.55 * a))
-        return Skin { c: c.mul(1.0 + 0.25 * at3(s, 0.9, 2157)), n: leaned(n, g) }
+fn band_hue(i: i32, seed: u32) -> V3 {
+    let r = unit(hash2((i + 900).to_u32(), seed))
+    if r < 0.36 { return v3(0.84, 0.82, 0.82) }
+    if r < 0.60 { return v3(0.70, 0.62, 0.78) }
+    if r < 0.74 { return v3(0.50, 0.38, 0.66) }
+    if r < 0.84 { return v3(0.44, 0.49, 0.64) }
+    if r < 0.93 { return v3(0.20, 0.085, 0.38) }
+    if r < 0.96 { return v3(0.050, 0.020, 0.120) }
+    v3(0.72, 0.52, 0.28)
+}
+fn bands(u0: f32, seed: u32) -> V3 {
+    let u = u0 + 0.85 * noise1(u0 * 0.61, seed + 1) + 0.35 * noise1(u0 * 1.7, seed + 2)
+    let i = floor(u)
+    let t = u - i
+    let c = band_hue(i.to_i32(), seed).lerp(band_hue(i.to_i32() + 1, seed), step(0.80, 0.98, t))
+    c.mul(0.94 + 0.09 * sin(u * 19.0) + 0.05 * noise1(u * 9.0, seed + 3))
+}
+fn geode(s: V3, n: V3, w: Wear, turns: u64) -> Skin {
+    if w.seep > 10.4 {
+        let core = v2(s.x - 218.0, (s.y - 199.0) * 1.15).len() / 27.0
+        let heat = step(-0.25, 0.55, at3(s, 0.026, 2185) + 0.95 * std.f32.exp(-core * core)) * (0.35 + 0.95 * step(-0.10, 0.40, at3(s, 0.13, 2186) + 0.4 * at3(s, 0.36, 2187) + 0.25 * std.f32.exp(-core * core)))
+        return Skin { c: v3(0.030, 0.016, 0.062), n, glow: v3(0.23, 0.080, 0.50).mul(heat * (if turns == 0 { 0.16 } else { 1.7 })) }
     }
-    if out_ < -0.55 && r < 90.0 {
-        let heat = 0.10 + 1.15 * step(-0.2, 0.5, at3(q, 0.030, 2185)) * step(-0.12, 0.34, at3(q, 0.15, 2186) + 0.4 * at3(q, 0.4, 2187)) * 1.5
-        return Skin { c: if loose_ { v3(0.46, 0.36, 0.60) } else { v3(0.86, 0.80, 0.92) }, n, glow: v3(0.150, 0.080, 0.310).mul(heat) }
-    }
-    let t = (r - inner) / (95.4 - inner)
-    let w = t + 0.10 * at3(q, 0.10, 2182) + 0.03 * at3(q, 0.5, 2183)
-    let line = 0.5 + 0.5 * sin(w * 38.0)
-    let c = v3(0.80, 0.79, 0.80).lerp(v3(0.36, 0.42, 0.56), step(0.3, 0.7, line) * step(0.1, 0.4, w))
-    c = c.lerp(v3(0.10, 0.12, 0.22), step(0.62, 0.72, w) * step(0.86, 0.76, w))
-    c = c.lerp(v3(0.86, 0.80, 0.70), step(0.90, 0.97, w))
-    c = c.lerp(v3(0.80, 0.74, 0.86), step(0.18, 0.02, w))
-    Skin { c, n: leaned(n, slope(s, 0.5, 2184).mul(0.10)), coat: 1.0, polish: 0.10, thin: 0.06 }
+    if turns > 1 { return Skin { c: v3(0.66, 0.60, 0.72), n } }
+    let cut = step(1.3, 2.6, w.seep)
+    let wave = 0.9 * at3(s, 0.09, 2181) + 0.4 * at3(s, 0.32, 2182)
+    let near = max(w.ridge, 0.0) + 2.4 * at3(s, 0.034, 2184) + wave
+    let c = bands(near * 0.34, 2183)
+    let sea = step(-0.10, 0.34, cloud3(s, 0.0135, 2191, 4) + 0.10)
+    let milk = v3(0.80, 0.78, 0.80).lerp(v3(0.55, 0.49, 0.67), sea)
+    let line = abs(std.f32.fract((w.soak + wave * 0.7) * 0.29 + 50.0) - 0.5) * 2.0
+    let deep_line = step(0.55, 0.80, at3(s, 0.05, 2189) + 0.55)
+    milk = milk.mul(1.0 - 0.11 * step(0.55, 0.95, line)).lerp(v3(0.44, 0.33, 0.62), 0.55 * step(0.84, 0.99, line) * deep_line)
+    c = c.lerp(milk, step(13.0, 25.0, near + 5.0 * at3(s, 0.028, 2188)))
+    let rim_ = bands(8.0 + (w.seep + wave * 0.5) * 0.85, 2187)
+    c = c.lerp(rim_, cut)
+    let (net, _) = seams(s.mul(0.026).add(v3(at3(s, 0.03, 2192), at3(s, 0.03, 2193), at3(s, 0.03, 2194)).mul(0.35)), 2195)
+    c = c.lerp(v3(0.93, 0.91, 0.93), step(0.018, 0.003, net) * 0.5 * (1.0 - cut))
+    let (split, _) = seams(s.mul(0.017).add(v3(at3(s, 0.05, 2202), at3(s, 0.05, 2203), at3(s, 0.05, 2204)).mul(0.30)), 2205)
+    let old = step(0.0, 0.40, at3(s, 0.022, 2206) + 0.3 * step(40.0, 6.0, near))
+    c = c.lerp(v3(0.40, 0.23, 0.10), max(step(0.0075, 0.0016, split) * 0.85, step(0.030, 0.004, split) * 0.22) * old * (1.0 - cut))
+    c = c.mul(1.0 + 0.04 * at3(s, 1.1, 2196))
+    Skin { c, n: leaned(n, slope(s, 0.05, 2197).mul(0.10).add(slope(s, 0.55, 2198).mul(0.10 * cut))), coat: 1.0, polish: mix(0.045, 0.16, cut), thin: 0.10 }
 }
 
 pub fn skin_at(stuff: u32, s: V3, n: V3, w: Wear, turns: u64) -> Skin {
     if stuff == BRONZE { return bronze(s, n, w, turns) }
-    if stuff == GLASS { return Skin { c: v3(0.72, 0.46, 0.20), n: leaned(n, slope(s, 0.035, 2101).mul(0.30)), clear: true, bend: 1.50, rough: 0.35 } }
+    if is_black(stuff) { return Skin { c: v3(0.72, 0.46, 0.20), n: leaned(n, slope(s, 0.035, 2101).mul(0.30)), clear: true, bend: 1.50, rough: 0.35 } }
+    if stuff == RAW { return raw_glass(s, n, turns) }
     if stuff == INLAY || stuff == MEND {
         let g = slope(s, 0.35, 2111).mul(0.16).add(slope(s, 1.3, 2112).mul(0.05))
         return Skin { c: v3(1.0, 0.70, 0.30), n: leaned(n, g), metal: 1.0, rough: 0.27 + 0.08 * at3(s, 0.4, 2113) }
@@ -146,10 +189,6 @@ pub fn skin_at(stuff: u32, s: V3, n: V3, w: Wear, turns: u64) -> Skin {
         let speck = at3(s, 1.6, 2131)
         return Skin { c: v3(0.80, 0.74, 0.65).mul(1.0 + 0.12 * speck), n: leaned(n, slope(s, 0.8, 2132).mul(0.4)), thin: 0.10 }
     }
-    if stuff == AMBER { return Skin { c: v3(1.0, 0.6, 0.2), n: leaned(n, slope(s, 0.06, 2141).mul(0.24)), clear: true, bend: 1.54 } }
-    if stuff == HUSK { return Skin { c: v3(0.035, 0.018, 0.010), n, coat: 0.6, polish: 0.3 } }
-    if stuff == CRUST { return moon_skin(s, n, w, turns) }
-    if stuff == AGATE { return Skin { c: v3(0.7, 0.72, 0.80), n, coat: 1.0, polish: 0.12 } }
-    if stuff == EMBER { return Skin { c: v3(0.0, 0.0, 0.0), n, glow: v3(3.1, 2.35, 1.55).mul(0.55 + 0.75 * step(-0.45, 0.45, at3(s, 0.021, 2511) + 0.4 * at3(s, 0.06, 2512))) } }
+    if stuff == GEODE { return geode(s, n, w, turns) }
     Skin { c: v3(0.92, 0.93, 0.98), n: leaned(n, slope(s, 0.10, 2161).mul(0.10)), clear: true, bend: 1.544 }
 }

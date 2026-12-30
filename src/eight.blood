@@ -10,22 +10,32 @@ fn Pad.great_comet(mut k: Pad, c: V2, r: f32, path: [V2], wide: f32) {
     k.scrub([sun.clone()], crayon(gilt(), 6.0).hard(1.0), Rub { turn: 0.7, gap: 0.42, rag: 0.2 })
     k.sketch_ring(sun, crayon(soot(), 3.6).hard(1.0))
     k.trace_ring(circle(c, r * 0.38), crayon(oxblood(), 3.0).hard(1.0))
+    k.twist(c, -TAU / 4.0 * k.now())
     k.trace_ring(foil(c, r * 0.30, 8, 0.2), crayon(oxblood(), 3.0).hard(1.0))
+    k.free(1)
     k.scrub([blob(c, r * 0.13, r * 0.13, 0.0, 0.04, 4)], crayon(coral(), 4.0).hard(1.0), Rub { turn: 0.3, gap: 0.40, rag: 0.1 })
     k.depth = d
+    let spun = TAU / 4.0 * k.now()
+    k.twist(c, spun)
     for i in 0..16 {
+        let was = k.alone(8200 + (i % 2).to_u32())
         let a = f(i) / 16.0 * TAU + 0.1
         let u = aim(a, 1.0)
         let v = u.side()
         let far = r * (if i % 2 == 0 { 1.36 } else { 0.90 }) * k.luck.span(0.92, 1.08)
+        k.press(c.go(u, r * 0.5), u, 1.0 + 0.26 * k.beat(5.0, (a + spun) * 4.0 / TAU), 1.0)
         let w = r * 0.13
         let ray = curve([Knot { p: c.go(u, r * 0.50).go(v, -w), hard: true }, Knot { p: c.go(u, mix(r * 0.5, far, 0.5)).go(v, -w * 0.62 + (if i % 2 == 1 { w * 0.7 } else { 0.0 })), hard: false }, Knot { p: c.go(u, far), hard: true }, Knot { p: c.go(u, mix(r * 0.5, far, 0.5)).go(v, w * 0.62 + (if i % 2 == 1 { w * 0.7 } else { 0.0 })), hard: false }, Knot { p: c.go(u, r * 0.50).go(v, w), hard: true }], true)
         k.claim(ray)
         k.scrub([ray.clone()], if i % 2 == 0 { crayon(gilt(), 5.0).hard(1.0) } else { crayon(coral(), 4.6).hard(1.0) }, Rub { turn: a + 0.2, gap: 0.42, rag: 0.2 })
         k.sketch_ring(ray, crayon(soot(), 2.8).hard(1.0))
+        k.free(1)
+        k.back_to(was)
     }
+    k.free(1)
     k.depth = d + 0.5
     let salt = k.luck.seed()
+    if k.live() { k.follow(path, k.streaming(path)) }
     let hues: [V3; 5] = [gilt(), bone(), pale_gold(), bone(), gilt()]
     for j in 0..23 {
         let e = f(j) / 22.0 * 2.0 - 1.0 + k.luck.sway(0.04)
@@ -35,11 +45,107 @@ fn Pad.great_comet(mut k: Pad, c: V2, r: f32, path: [V2], wide: f32) {
             let t = to * f(i) / 40.0
             p.push(at_share(path, t).go(heading_at(path, t).side(), e * mix(r * 0.58, wide, power(t, 0.9)) + 58.0 * noise2(t * 3.4, f(j) * 0.55, salt) * t + 12.0 * noise2(t * 12.0, f(j) * 2.3, salt + 3) * (0.3 + t)))
         }
-        k.trace(smooth(p), chalk(hues[j % 5], k.luck.span(2.8, 6.4)).hard(1.0).flick(220.0))
-        if j % 3 == 1 { for i in 0..5 { let t = to * (0.25 + 0.15 * f(i)); k.star(at_share(path, t).go(heading_at(path, t).side(), e * mix(r * 0.62, wide, power(t, 0.8)) + k.luck.sway(20.0)), k.luck.span(4.0, 9.0), 4, chalk(bone(), 2.6).hard(1.0)) } }
+        let line = smooth(p)
+        let streak = chalk(hues[j % 5], k.luck.span(2.8, 6.4)).hard(1.0)
+        if k.live() && j % 2 == 1 {
+            let was = k.luck.s
+            for n in 0..3 {
+                let a = std.f32.fract(f(n) / 3.0 + 3.0 * k.now() + 0.37 * f(j))
+                k.luck = dice(8230 + j.to_u32())
+                let part = piece(line, max(a - 0.24, 0.0), min(a, 0.995))
+                let back: Vec<V2> = []
+                for i in 0..part.len() { back.push(part[part.len() - 1 - i]) }
+                k.fade = step(1.0, 0.72, a)
+                k.trace(back, streak.flick(130.0))
+                k.fade = 1.0
+            }
+            k.luck = Dice { s: was }
+        } else { k.trace(if k.live() { piece(line, 0.0, 0.88 + 0.12 * k.beat(4.0, 0.37 * f(j))) } else { line.clone() }, streak.flick(220.0)) }
+        if j % 3 == 1 {
+            for i in 0..5 {
+                let u = k.flow(2.0, 0.2 * f(i) + 0.11 * f(j))
+                let t = to * (if k.live() { u } else { 0.25 + 0.15 * f(i) })
+                if k.live() { k.fade = swell(u, 0.06, 0.16) }
+                k.star(at_share(path, t).go(heading_at(path, t).side(), e * mix(r * 0.62, wide, power(t, 0.8)) + k.luck.sway(20.0)), k.luck.span(4.0, 9.0), 4, chalk(bone(), 2.6).hard(1.0))
+                k.fade = 1.0
+            }
+        }
     }
+    k.unfollow()
     k.depth = d
     k.at = home
+}
+fn Pad.streaming(k: Pad, path: [V2]) -> Vec<V2> {
+    let out: Vec<V2> = []
+    let n = path.len()
+    for i in 0..n {
+        let t = f(i) / f(n - 1)
+        let u = path[umin(i + 2, n - 1)].sub(path[if i >= 2 { i - 2 } else { 0 }]).norm()
+        out.push(path[i].go(u.side(), 26.0 * step(0.0, 1.0, t) * sin(TAU * (1.6 * t - 4.0 * k.now()))))
+    }
+    out
+}
+
+fn Pad.bright_star(mut k: Pad, c: V2, r: f32) {
+    for i in 0..8 {
+        let a = f(i) / 8.0 * TAU + 0.18
+        let far = r * (if i % 2 == 0 { 1.28 } else { 0.70 })
+        let u = aim(a, 1.0)
+        let v = u.side()
+        let s = chalk(if i % 2 == 0 { pale_gold() } else { bone() }, 2.8).hard(1.0)
+        for m in [1.0f32, -1.0] { k.trace([c.go(u, r * 0.20).go(v, m * r * 0.07), c.go(u, far * 0.6).go(v, m * r * 0.045), c.go(u, far)], s) }
+    }
+    k.dot(c, chalk(coral(), r * 0.34).hard(1.0))
+}
+fn Pad.sky_turns(mut k: Pad, c: V2) {
+    let was = k.alone(8400)
+    let set: Vec<(f32, f32)> = []
+    for i in 0..78 {
+        let best: (f32, f32) = (0.0, 0.0)
+        let most: f32 = -1.0
+        for _ in 0..14 {
+            let q = (k.luck.roll() * PI, 1050.0 * sqrt(mix(0.10, 1.0, k.luck.roll())))
+            let near: f32 = 1.0e9
+            for j in 0..set.len() {
+                let room = if i < 12 || j >= 12 { 1.0 } else { 0.72 }
+                for h in 0..3 { near = min(near, aim(q.0, q.1).sub(aim(set[j].0 + (f(h) - 1.0) * PI, set[j].1)).len() * room) }
+            }
+            if near > most { most = near; best = q }
+        }
+        set.push(best)
+    }
+    for i in 0..set.len() { for h in 0..2 {
+        let a = set[i].0 + PI * (f(h) + k.now())
+        let o = c.add(aim(a, set[i].1))
+        if o.x < -60.0 || o.x > 1260.0 || o.y < -60.0 || o.y > 1660.0 { continue }
+        let seed = 8500 + i.to_u32()
+        k.luck = dice(seed)
+        k.pulse(o, 1.0 + 0.30 * k.beat(3.0, unit(hash(seed))))
+        if i < 12 { k.bright_star(o, k.luck.span(16.0, 32.0)) } else if i % 4 == 0 {
+            for n in 0..3 { k.dot(o.add(aim(f(n) * 2.1, 5.0)), chalk(bone(), 2.6).hard(1.0)) }
+        } else { k.star(o, k.luck.span(5.0, 11.0), if i % 3 == 0 { 4 } else { 3 }, chalk(if i % 3 == 0 { pale_gold() } else if i % 3 == 1 { bone() } else { gilt() }, 2.8).hard(1.0)) }
+        k.free(1)
+        let tail: Vec<V2> = []
+        let long = k.luck.span(26.0, 58.0) / set[i].1
+        for n in 0..8 { tail.push(c.add(aim(a - 13.0 / set[i].1 - long * f(n) / 7.0, set[i].1))) }
+        if i >= 12 { k.trace(tail, chalk(if i % 2 == 0 { bone() } else { pale_gold() }, 2.4).hard(1.0).flick(40.0)) }
+    } }
+    k.back_to(was)
+}
+fn Pad.spores(mut k: Pad) {
+    if !k.live() { return }
+    let was = k.alone(8600)
+    let caps: [(f32, f32); 5] = [(432.0, 1440.0), (532.0, 1508.0), (860.0, 1424.0), (760.0, 1496.0), (914.0, 1514.0)]
+    for i in 0..45 {
+        let q = caps[i % 5]
+        let u = k.flow(1.0, unit(hash(i.to_u32() * 3 + 8611)))
+        k.luck = dice(8620 + i.to_u32())
+        let x = q.0 + k.luck.sway(24.0) + (30.0 * sin(TAU * (u * 1.4 + k.luck.roll())) + k.luck.sway(70.0)) * u
+        k.fade = swell(u, 0.08, 0.40)
+        k.dot(v2(x, q.1 - k.luck.span(170.0, 330.0) * u), chalk(if i % 3 == 0 { bone() } else { pale_gold() }, k.luck.span(3.0, 5.6)).hard(1.0))
+    }
+    k.fade = 1.0
+    k.back_to(was)
 }
 
 fn chalk_green() -> V3 { paint(150.0, 184.0, 150.0) }
@@ -56,10 +162,25 @@ fn Pad.at_her_feet(mut k: Pad) {
     for one in ["640,1640 600,1570 530,1530 440,1530", "660,1640 640,1580 600,1548 560,1540", "690,1640 730,1572 800,1534 890,1534", "672,1640 690,1590 720,1560 760,1548"] { k.frond(smooth(k.path(one)), 40.0, fern, deep); k.depth += 0.1 }
 }
 
+fn Pad.keeper(mut k: Pad, at: Place, foot: V2, c: V2, r: f32, left: bool, ink: V3, light: V3) {
+    let by = V2 {}
+    if k.live() {
+        k.uncurl(foot, c, r, left)
+        by = k.carried(at.o).sub(at.o)
+        k.unfollow()
+    }
+    let a = unit(hash(at.o.x.to_u32()))
+    k.act = Acting { near: -0.34 * (0.5 + 0.5 * k.beat(1.0, a)) + 0.10 * k.beat(4.0, a), far: 0.08 * k.beat(2.0, a), nod: 0.05 * k.beat(2.0, a), bob: 0.9 * k.beat(4.0, a) }
+    if !k.live() { k.act = Acting {} }
+    k.slide(by)
+    k.folk(at, LAMP, coral(), ink, light)
+    k.free(1)
+    k.act = Acting {}
+}
 fn Pad.lamp_in_the_ferns(mut k: Pad) {
     k.at = Place {}
     k.depth = 12.0
-    k.folk(put_back(326.0, 1384.0, 0.96, 0.0), LAMP, coral(), bone(), lemon())
+    k.keeper(put_back(326.0, 1384.0, 0.96, 0.0), v2(372.0, 1640.0), v2(330.0, 1440.0), 56.0, true, bone(), lemon())
 }
 
 pub fn out_of_her_head(move cut: Cut) -> Pad {
@@ -79,6 +200,7 @@ pub fn out_of_her_head(move cut: Cut) -> Pad {
     let way = smooth(k.path("1010,640 1068,470 1010,280 850,148 640,110 420,140 236,250 146,430 122,640 140,860"))
     let where: [(f32, u32, f32); 5] = [(0.110, RISING, 0.94), (0.306, GATHERED, 0.92), (0.498, FLYING, 0.98), (0.700, GATHERED, 0.92), (0.905, FLYING, 0.94)]
     let ends: Vec<V2> = []
+    let pulls: Vec<V2> = []
     k.depth = 20.0
     for i in 0..5 {
         let q = where[i]
@@ -86,7 +208,11 @@ pub fn out_of_her_head(move cut: Cut) -> Pad {
         let inward = u.side()
         let mid = v2(610.0, 720.0)
         if inward.dot(mid.sub(at_share(way, q.0))) < 0.0 { inward = inward.mul(-1.0) }
+        k.stride = k.flow(15.0, 0.23 * f(i))
+        k.slide(u.mul(20.0 * k.beat(1.0, 0.21 * f(i))).go(inward, 9.0 * k.beat(2.0, 0.37 * f(i))))
         ends.push(k.hound(Place { x: u.mul(q.2), y: inward.mul(q.2), o: at_share(way, q.0) }, q.1, coats[i], coral()))
+        pulls.push(k.beak)
+        k.free(1)
     }
     k.depth = 24.0
     k.great_comet(v2(206.0, 1006.0), 92.0, smooth(k.path("206,1006 232,880 274,740 344,590 456,456 610,372 790,350 930,390")), 92.0)
@@ -97,14 +223,19 @@ pub fn out_of_her_head(move cut: Cut) -> Pad {
         let e = ends[i]
         let x = 716.0 + f(4 - i) * 22.0
         let line = smooth([v2(x, 850.0), v2(x + 4.0, 760.0), v2(x + 6.0 + f(4 - i) * 12.0, 660.0).lerp(e, 0.06), v2(x, 540.0).lerp(e, 0.36), v2(x, 440.0).lerp(e, 0.72), e])
+        k.strum(v2(x, 850.0), e, 9.0, 2.2, k.flow(9.0, 0.3 * f(i)))
+        k.tow(v2(x + 4.0, 760.0), e, pulls[i])
         k.depth = 5.0
         k.within(hole, line, gold_)
         k.depth = 19.0
         k.trace(line.clone(), chalk(pale_gold(), 4.4).hard(1.0))
+        k.free(2)
+        k.slide(pulls[i])
         k.trace_ring(blob(e, 6.0, 6.0, 0.0, 0.04, 3), chalk(pale_gold(), 3.4).hard(1.0))
+        k.free(1)
     }
     k.depth = 12.0
-    k.folk(put(1026.0, 912.0, 0.86, 0.0), LAMP, coral(), soot(), pale_gold())
+    k.keeper(put(1026.0, 912.0, 0.86, 0.0), v2(1136.0, 1640.0), v2(1036.0, 1032.0), 108.0, true, soot(), pale_gold())
     k.depth = 14.0
     k.crozier(v2(70.0, 1640.0), v2(176.0, 1290.0), 102.0, false, 14.0, gilt(), oxblood())
     k.crozier(v2(372.0, 1640.0), v2(330.0, 1440.0), 56.0, true, 10.0, coral(), oxblood())
@@ -117,12 +248,12 @@ pub fn out_of_her_head(move cut: Cut) -> Pad {
     k.depth = 18.0
     for one in ["110,1640 150,1500 130,1330 40,1120", "290,1640 300,1520 270,1360 300,1180", "1100,1640 1090,1440 1140,1240 1196,1010", "1000,1640 960,1480 900,1330 880,1120", "20,1640 -10,1500 20,1400 -20,1300", "460,1640 440,1540 410,1420 420,1300"] { k.frond(smooth(k.path(one)), 86.0, soot(), chalk_green()); k.depth += 0.1 }
     k.depth = 40.0
-    for q in [(1130.0f32, 776.0f32, 34.0f32), (964.0, 742.0, 20.0), (60.0, 922.0, 24.0), (372.0, 300.0, 22.0), (560.0, 330.0, 16.0), (846.0, 330.0, 26.0), (1150.0, 560.0, 20.0), (300.0, 1150.0, 22.0), (930.0, 1200.0, 20.0), (40.0, 60.0, 26.0), (1160.0, 70.0, 28.0), (400.0, 520.0, 14.0)] {
+    if k.live() { k.sky_turns(v2(590.0, 690.0)); k.depth = 13.0; k.spores() } else { for q in [(1130.0f32, 776.0f32, 34.0f32), (964.0, 742.0, 20.0), (60.0, 922.0, 24.0), (372.0, 300.0, 22.0), (560.0, 330.0, 16.0), (846.0, 330.0, 26.0), (1150.0, 560.0, 20.0), (300.0, 1150.0, 22.0), (930.0, 1200.0, 20.0), (40.0, 60.0, 26.0), (1160.0, 70.0, 28.0), (400.0, 520.0, 14.0)] {
         for i in 0..8 { let a = f(i) / 8.0 * TAU + 0.18; let far = q.2 * (if i % 2 == 0 { 1.28 } else { 0.70 }); let c = v2(q.0, q.1); let u = aim(a, 1.0); let v = u.side(); k.trace([c.go(u, q.2 * 0.20).go(v, q.2 * 0.07), c.go(u, far * 0.6).go(v, q.2 * 0.045), c.go(u, far)], chalk(if i % 2 == 0 { pale_gold() } else { bone() }, 2.8).hard(1.0)); k.trace([c.go(u, q.2 * 0.20).go(v, -q.2 * 0.07), c.go(u, far * 0.6).go(v, -q.2 * 0.045), c.go(u, far)], chalk(if i % 2 == 0 { pale_gold() } else { bone() }, 2.8).hard(1.0)) }
         k.dot(v2(q.0, q.1), chalk(coral(), q.2 * 0.34).hard(1.0))
     }
     k.depth = 60.0
-    k.strew(Strew { least: 4.0, most: 15.0, count: 90 }, [A_STAR, BIG_STAR, A_STAR, SOME_DOTS], [pale_gold(), bone(), gilt(), bone()])
+    k.strew(Strew { least: 4.0, most: 15.0, count: 90 }, [A_STAR, BIG_STAR, A_STAR, SOME_DOTS], [pale_gold(), bone(), gilt(), bone()]) }
     k.paste()
     k.lamp_in_the_ferns()
     k.at_her_feet()

@@ -1,0 +1,188 @@
+namespace doodle
+
+const OUT_W: u64 = 1080
+const OUT_H: u64 = 1440
+const CLOSE: f32 = 1.8
+const GAP: V2 = V2 { x: 1236.0, y: 1644.0 }
+const FAR_VIEW: f32 = 3744.0
+const NEVER: u64 = 999999
+
+@derive(Copy)
+struct Shot { n: u64, from: f32 }
+const SHOTS: [Shot; 11] = [
+    Shot { n: 1, from: 0.6 }
+    Shot { n: 6, from: 3.2 }
+    Shot { n: 2, from: 1.0 }
+    Shot { n: 4, from: 7.3 }
+    Shot { n: 10, from: 0.0 }
+    Shot { n: 3, from: 4.0 }
+    Shot { n: 7, from: 2.0 }
+    Shot { n: 11, from: 2.6 }
+    Shot { n: 5, from: 0.0 }
+    Shot { n: 8, from: 0.4 }
+    Shot { n: 9, from: 6.4 }
+]
+@derive(Copy)
+struct Cell { n: u64, from: f32, later: u64, turn: f32 }
+const PANES: [Cell; 9] = [
+    Cell { n: 1, from: 3.6, later: 1, turn: 90.0 }
+    Cell { n: 6, from: 1.0, later: 6, turn: 90.0 }
+    Cell { n: 2, from: 7.4, later: 2, turn: 90.0 }
+    Cell { n: 8, from: 2.0, later: 8, turn: 90.0 }
+    Cell { n: 9, from: 0.0, later: 9, turn: 90.0 }
+    Cell { n: 7, from: 4.0, later: 7, turn: 90.0 }
+    Cell { n: 4, from: 2.4, later: 10, turn: 26.33333 }
+    Cell { n: 3, from: 1.0, later: 3, turn: 90.0 }
+    Cell { n: 5, from: 5.0, later: 11, turn: 26.66667 }
+]
+
+struct Easel { n: u64, j: u64, cut: Cut, px: Vec<V3> }
+fn open_easel(n: u64) -> Easel needs { std.sys.Fs } fails { std.sys.IoError } {
+    let cut = unpack(std.sys.Fs.read(".tools/statue-${statue_of(n)}.bin")?)
+    cut.wind(0)
+    Easel { n, j: NEVER, cut: drawing("${n}", move cut).cut, px: [] }
+}
+fn Easel.turn_to(mut e: Easel, n: u64, j: u64) needs { std.tasks.Tasks } {
+    if e.n == n && e.j == j { return }
+    let cut = std.mem.replace(mut e.cut, Cut.none())
+    cut.wind(j % DRAWINGS)
+    let pad = drawing("${n}", move cut)
+    e.px = rub_all(pad, Window { w: (WIDE * CLOSE).to_u64(), h: (HIGH * CLOSE).to_u64(), ox: 0.0, oy: 0.0, zoom: CLOSE })
+    e.cut = pad.cut
+    e.n = n
+    e.j = j
+}
+
+struct Grips { taps: u64, at: Vec<u32>, w: Vec<f32>, cover: Vec<f32> }
+fn soft_kernel(x: f32) -> f32 {
+    let a = abs(x)
+    if a < 1.0 { return ((12.0 - 9.0 * 0.2 - 6.0 * 0.4) * a * a * a + (-18.0 + 12.0 * 0.2 + 6.0 * 0.4) * a * a + (6.0 - 2.0 * 0.2)) / 6.0 }
+    if a < 2.0 { return ((-0.2 - 6.0 * 0.4) * a * a * a + (6.0 * 0.2 + 30.0 * 0.4) * a * a + (-12.0 * 0.2 - 48.0 * 0.4) * a + (8.0 * 0.2 + 24.0 * 0.4)) / 6.0 }
+    0.0
+}
+fn grips(count: u64, start: f32, long: f32, source: u64) -> Grips {
+    let ratio = f(source) / long
+    let wide = max(ratio, 1.0)
+    let taps = (wide * 4.0).to_u64() + 2
+    let g = Grips { taps, at: Vec.with_capacity<u32>(count * taps), w: Vec.with_capacity<f32>(count * taps), cover: Vec.with_capacity<f32>(count) }
+    for i in 0..count {
+        let c = (f(i) + 0.5 - start) * ratio - 0.5
+        let first = floor(c - wide * 2.0) + 1.0
+        let sum: f32 = 0.0
+        for t in 0..taps { sum += soft_kernel((first + f(t) - c) / wide) }
+        for t in 0..taps {
+            g.at.push(min(max(first + f(t), 0.0), f(source - 1)).to_u32())
+            g.w.push(soft_kernel((first + f(t) - c) / wide) / sum)
+        }
+        g.cover.push(sat(min(f(i + 1), start + long) - max(f(i), start)))
+    }
+    g
+}
+fn lay(mut frame: Vec<V3>, px: Vec<V3>, left: f32, top: f32, size: f32) needs { std.tasks.Tasks } {
+    let w = (WIDE * CLOSE).to_u64()
+    let h = (HIGH * CLOSE).to_u64()
+    let gx = grips(OUT_W, left, f(OUT_W) * size, w)
+    let gy = grips(OUT_H, top, f(OUT_H) * size, h)
+    let i0: u64 = 0
+    while i0 < OUT_W && gx.cover[i0] <= 0.0 { i0 += 1 }
+    let i1 = OUT_W
+    while i1 > i0 && gx.cover[i1 - 1] <= 0.0 { i1 -= 1 }
+    if i1 == i0 { return }
+    let many = i1 - i0
+    let band: u64 = 40
+    std.tasks.par_for_chunks_mut(mut frame, OUT_W * band, { b, mut rows =>
+        let lo = h
+        let hi: u64 = 0
+        for y in 0..rows.len() / OUT_W {
+            let j = b * band + y
+            if gy.cover[j] <= 0.0 { continue }
+            lo = umin(lo, gy.at[j * gy.taps].to_u64())
+            hi = umax(hi, gy.at[j * gy.taps + gy.taps - 1].to_u64() + 1)
+        }
+        if hi <= lo { return }
+        let thin: Vec<V3> = Vec.with_capacity<V3>((hi - lo) * many)
+        for s in lo..hi {
+            let row = px[s * w..(s + 1) * w]
+            for i in i0..i1 {
+                let c = V3 {}
+                for t in i * gx.taps..(i + 1) * gx.taps {
+                    let q = row[gx.at[t].to_u64()]
+                    let k = gx.w[t]
+                    c.x += q.x * k
+                    c.y += q.y * k
+                    c.z += q.z * k
+                }
+                thin.push(c)
+            }
+        }
+        for y in 0..rows.len() / OUT_W {
+            let j = b * band + y
+            if gy.cover[j] <= 0.0 { continue }
+            for i in 0..many {
+                let c = V3 {}
+                for t in j * gy.taps..(j + 1) * gy.taps {
+                    let q = thin[(gy.at[t].to_u64() - lo) * many + i]
+                    let k = gy.w[t]
+                    c.x += q.x * k
+                    c.y += q.y * k
+                    c.z += q.z * k
+                }
+                let a = gy.cover[j] * gx.cover[i0 + i]
+                let o = y * OUT_W + i0 + i
+                rows[o] = rows[o].mul(1.0 - a).add(v3(max(c.x, 0.0), max(c.y, 0.0), max(c.z, 0.0)).mul(a))
+            }
+        }
+    })
+}
+
+pub struct Film { cuts: Vec<u64>, easels: Vec<Easel>, wall: bool, turns: Vec<u64> }
+pub fn open_film() -> Film {
+    let p = compose()
+    let t = Film { cuts: [], easels: [], wall: false, turns: [] }
+    for i in 0..p.cuts.len() { t.cuts.push(if i == 0 { 0 } else { (p.cuts[i] * 30.0 + 0.5).to_u64() }) }
+    t.cuts.push((p.long * 30.0 + 0.5).to_u64())
+    for c in PANES { t.turns.push(if c.turn > 80.0 { NEVER } else { (time_of(c.turn) * 30.0 + 0.5).to_u64() }) }
+    t
+}
+pub fn Film.len(t: Film) -> u64 { t.cuts[t.cuts.len() - 1] }
+fn Film.first_drawing(t: Film, k: u64) -> u64 {
+    if k > 0 && SHOTS[k].from == 0.0 { return t.first_drawing(k - 1) + (t.cuts[k] - t.cuts[k - 1]) / 2 }
+    (SHOTS[k].from * 15.0 + 0.5).to_u64()
+}
+pub fn Film.show(mut t: Film, i: u64) -> Vec<u8> needs { std.sys.Fs, std.tasks.Tasks } fails { std.sys.IoError } {
+    let k: u64 = 0
+    while k < SHOTS.len() && i >= t.cuts[k + 1] { k += 1 }
+    let frame = Vec.filled<V3>(OUT_W * OUT_H, paint(24.0, 22.0, 22.0))
+    if k < SHOTS.len() {
+        let s = SHOTS[k]
+        if t.easels.len() == 0 || statue_of(t.easels[0].n) != statue_of(s.n) { t.easels = [open_easel(s.n)?] }
+        t.easels[0].turn_to(s.n, t.first_drawing(k) + (i - t.cuts[k]) / 2)
+        lay(mut frame, t.easels[0].px, 0.0, 0.0, 1.0)
+    } else {
+        if !t.wall {
+            t.easels = []
+            for c in PANES { t.easels.push(open_easel(c.n)?) }
+            t.wall = true
+        }
+        let past = i - t.cuts[11]
+        let size = WIDE / FAR_VIEW
+        for q in 0..9 {
+            let c = PANES[q]
+            let left = f(OUT_W) * 0.5 + ((f(q % 3) - 1.0) * GAP.x - WIDE * 0.5) * size * f(OUT_W) / WIDE
+            let top = f(OUT_H) * 0.5 + ((f(q / 3) - 1.0) * GAP.y - HIGH * 0.5) * size * f(OUT_H) / HIGH
+            let first = if q == 4 { t.first_drawing(10) + (t.cuts[11] - t.cuts[10]) / 2 } else { (c.from * 15.0 + 0.5).to_u64() }
+            t.easels[q].turn_to(if i >= t.turns[q] { c.later } else { c.n }, first + past / 2)
+            lay(mut frame, t.easels[q].px, left, top, size)
+        }
+    }
+    let out = Vec.filled<u8>(OUT_W * OUT_H * 3, 0)
+    std.tasks.par_for_chunks_mut(mut out, OUT_W * 60, { b, mut run =>
+        for q in 0..run.len() / 3 {
+            let c = frame[b * OUT_W * 20 + q]
+            run[q * 3] = (to_screen(min(c.x, 1.0)) * 255.0 + 0.5).to_u8()
+            run[q * 3 + 1] = (to_screen(min(c.y, 1.0)) * 255.0 + 0.5).to_u8()
+            run[q * 3 + 2] = (to_screen(min(c.z, 1.0)) * 255.0 + 0.5).to_u8()
+        }
+    })
+    out
+}

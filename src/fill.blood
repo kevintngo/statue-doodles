@@ -72,7 +72,7 @@ pub fn Pad.scrub(mut k: Pad, shapes: [Vec<V2>], s: Stick, how: Rub) {
             let x = from
             while x <= to {
                 let q = along.mul(x).go(across, y)
-                let free = !k.taken(q.x, q.y) && (how.patch < -1.5 || noise2(x * 0.0045, y * 0.013, mood) + noise2(x * 0.012, y * 0.06, mood ^ 5) * 0.5 > how.patch)
+                let free = (k.live() || !k.taken(q.x, q.y)) && (how.patch < -1.5 || noise2(x * 0.0045, y * 0.013, mood) + noise2(x * 0.012, y * 0.06, mood ^ 5) * 0.5 > how.patch)
                 if free && !open {
                     open = true
                     start = x

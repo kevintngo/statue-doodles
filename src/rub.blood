@@ -59,7 +59,7 @@ pub fn rub_all(k: Pad, win: Window) -> Vec<V3> needs { std.tasks.Tasks } {
                 continue
             }
             if m.kind == PASTE {
-                lay_photo(mut dots, here, k.cut)
+                lay_photo(mut dots, here, k.cut, k.paper, k.shade)
                 continue
             }
             let fe = feel(m.kind)
@@ -72,20 +72,21 @@ pub fn rub_all(k: Pad, win: Window) -> Vec<V3> needs { std.tasks.Tasks } {
     out
 }
 
-fn lay_photo(mut dots: [Dot], win: Window, c: Cut) {
+fn lay_photo(mut dots: [Dot], win: Window, c: Cut, paper: V3, shade: f32) {
+    let hue = paper.mul(1.0 / max(max(paper.x, max(paper.y, paper.z)), 0.01))
     if c.w == 0 { return }
     let lights: Vec<f32> = [from_screen(f(i) / 255.0) for i in 0..256]
     let k = c.zoom / win.zoom
     for i in 0..dots.len() {
         let x0 = (win.ox + f(i % win.w) / win.zoom - c.ox) * c.zoom
         let y0 = (win.oy + f(i / win.w) / win.zoom - c.oy) * c.zoom
-        if x0 < 0.0 || y0 < 0.0 || x0 + k >= f(c.w) || y0 + k >= f(c.h) { continue }
+        if x0 < 0.0 || y0 < 0.0 || x0 + k > f(c.w) + 0.02 || y0 + k > f(c.h) + 0.02 { continue }
         let sum = V3 {}
         let all: f32 = 0.0
         let count: f32 = 0.0
         let ax = x0.to_u64()
         let ay = y0.to_u64()
-        for y in ay..umax((y0 + k + 0.001).to_u64(), ay + 1) { for x in ax..umax((x0 + k + 0.001).to_u64(), ax + 1) {
+        for y in ay..umin(umax((y0 + k + 0.001).to_u64(), ay + 1), c.h) { for x in ax..umin(umax((x0 + k + 0.001).to_u64(), ax + 1), c.w) {
             let at = (y * c.w + x) * 4
             let a = c.rgba[at + 3].to_f32() / 255.0
             sum = sum.add(v3(lights[c.rgba[at].to_u64()], lights[c.rgba[at + 1].to_u64()], lights[c.rgba[at + 2].to_u64()]).mul(a))
@@ -96,6 +97,7 @@ fn lay_photo(mut dots: [Dot], win: Window, c: Cut) {
         let d = dots[i]
         let a = all / count
         let stone = sum.mul((1.0 + 0.020 * d.fine) / all)
+        if shade > 0.0 { stone = stone.per(v3(1.0, 1.0, 1.0).lerp(hue, shade * step(0.62, 0.03, light_of(stone)))) }
         let c1 = d.c.lerp(stone, a)
         dots[i] = Dot { c: c1, low: d.low.lerp(stone, a), base: d.base.lerp(stone, a), wax: d.wax * (1.0 - a), high: d.high, fine: d.fine }
     }
@@ -199,4 +201,21 @@ pub fn picture(px: Vec<V3>, w: u64) -> image.Image needs { std.tasks.Tasks } {
         }
     })
     image.Image { w: w.to_u32(), h: (px.len() / w).to_u32(), pixels: out }
+}
+
+pub fn halved(px: Vec<V3>, w: u64) -> Vec<u8> needs { std.tasks.Tasks } {
+    let wide = w / 2
+    let high = px.len() / w / 2
+    let out = Vec.filled<u8>(wide * high * 3, 255)
+    std.tasks.par_for_chunks_mut(mut out, wide * 12, { b, mut run =>
+        for i in 0..run.len() / 3 {
+            let x = (i % wide) * 2
+            let y = (b * 4 + i / wide) * 2
+            let c = px[y * w + x].add(px[y * w + x + 1]).add(px[(y + 1) * w + x]).add(px[(y + 1) * w + x + 1]).mul(0.25)
+            run[i * 3] = (to_screen(c.x) * 255.0 + 0.5).to_u8()
+            run[i * 3 + 1] = (to_screen(c.y) * 255.0 + 0.5).to_u8()
+            run[i * 3 + 2] = (to_screen(c.z) * 255.0 + 0.5).to_u8()
+        }
+    })
+    out
 }

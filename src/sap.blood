@@ -1,0 +1,199 @@
+namespace doodle
+
+fn moss_light() -> V3 { paint(216.0, 228.0, 138.0) }
+
+fn nearest_share(way: [V2], p: V2) -> (f32, f32) {
+    let best: f32 = 1.0e9
+    let at: f32 = 0.0
+    for i in 0..61 {
+        let t = f(i) / 60.0
+        let d = at_share(way, t).sub(p).len()
+        if d < best { best = d; at = t }
+    }
+    (best, at)
+}
+
+pub fn heads_of(ways: [Vec<V2>]) -> Vec<f32> {
+    let out: Vec<f32> = [0.0]
+    for i in 1..ways.len() {
+        let best: f32 = 1.0e9
+        let from: f32 = 0.0
+        for j in 0..i {
+            let (d, t) = nearest_share(ways[j], ways[i][0])
+            if d < best { best = d; from = out[j] + length_of(ways[j]) * t }
+        }
+        out.push(from)
+    }
+    out
+}
+
+pub fn Pad.sap(mut k: Pad, way: [V2], from: f32, gap: f32, laps: f32, size: f32, hue: V3) {
+    if !k.live() { return }
+    let was = k.alone(911)
+    let long = length_of(way)
+    let s = k.flow(laps, 0.0) * gap
+    let at = s + gap * std.f32.ceil((from - s) / gap)
+    while at < from + long {
+        let t = (at - from) / long
+        k.fade = step(1.0, 0.88, t)
+        let glow_ = chalk(hue, size).hard(1.0)
+        if t * long > 12.0 {
+            let tail = piece(way, max(t - 54.0 / long, 0.0), t)
+            let back: Vec<V2> = []
+            for i in 0..tail.len() { back.push(tail[tail.len() - 1 - i]) }
+            k.trace(back, glow_.wider(size * 0.62).flick(44.0))
+        }
+        k.dot(at_share(way, t), glow_.wider(size * 1.35))
+        k.dot(at_share(way, t), chalk(bone(), size * 0.7).hard(1.0))
+        at += gap
+    }
+    k.fade = 1.0
+    k.back_to(was)
+}
+
+fn lane_ring(rim: f32, w: f32, i: u64) -> f32 { rim - w * (f(i) + 0.5) - 1.5 }
+fn maze_way(c: V2, rim: f32, w: f32, core: f32) -> Vec<V2> {
+    let out: Vec<V2> = []
+    let lane: u64 = 4
+    let part: u64 = 0
+    let up = true
+    out.push(c.add(v2(-w * 0.5, rim + 26.0)))
+    out.push(c.add(v2(-w * 0.5, lane_ring(rim, w, 1))))
+    let a = PI * 0.5 + w * 0.9 / lane_ring(rim, w, 4)
+    for _ in 0..120 {
+        let r = lane_ring(rim, w, lane)
+        let side: u64 = if up { if part == 3 { 4 } else { part } } else if part == 0 { 3 } else { part - 1 }
+        let axis = PI * 0.5 + (f(part) + (if up { 1.0 } else { 0.0 })) * PI * 0.5
+        let last = side == 4 && lane == 6
+        let turning = last || (lane > 0 && turns_back(side, lane)) || turns_back(side, lane + 1)
+        let m: f32 = if up { -1.0 } else { 1.0 }
+        let shy: f32 = if (side == 3 && lane < 4) || (side == 4 && lane > 6) { 1.5 } else { 0.5 }
+        let stop = if turning { axis + m * w * (shy + 0.34) / r } else { axis }
+        let n = umax((abs(stop - a) * r / 6.0).to_u64(), 2)
+        for i in 0..n { out.push(c.add(aim(mix(a, stop, f(i) / f(n)), r))) }
+        a = stop
+        if last {
+            for i in 0..5 { out.push(c.add(v2(w * 0.5, mix(r, core * 0.62, f(i) / 4.0)))) }
+            return out
+        }
+        if turning {
+            let other = if lane > 0 && turns_back(side, lane) { lane - 1 } else { lane + 1 }
+            let far = lane_ring(rim, w, other)
+            for i in 1..6 {
+                let t = f(i) / 6.0
+                let here = mix(r, far, 0.5 - 0.5 * cos(PI * t))
+                out.push(c.add(aim(axis + m * w * (shy + 0.34 - 0.34 * sin(PI * t)) / here, here)))
+            }
+            a = axis + m * w * (shy + 0.34) / far
+            lane = other
+            up = !up
+        } else if up { part += 1 } else { part -= 1 }
+    }
+    out
+}
+
+pub fn Pad.pilgrims(mut k: Pad, c: V2, r: f32) {
+    if !k.live() { return }
+    let was = k.alone(913)
+    let was_own = k.own
+    k.own = LAMP_
+    let rim = r * 0.925
+    let core = r * 0.235
+    let way = maze_way(c, rim, (rim - core) / 11.0, core)
+    let long = length_of(way)
+    let count: u64 = 30
+    for i in 0..count {
+        let t = (f(i) + k.flow(1.0, 0.0) * 2.0) / f(count)
+        if t >= 1.0 { continue }
+        k.fade = swell(t, 0.006, 0.006)
+        let tail = piece(way, max(t - 62.0 / long, 0.0), t)
+        let back: Vec<V2> = []
+        for j in 0..tail.len() { back.push(tail[tail.len() - 1 - j]) }
+        let o = at_share(way, t)
+        k.trace(back, chalk(lemon(), 7.4).hard(1.0).flick(56.0))
+        k.dot(o, crayon(soot(), 22.0).hard(1.0))
+        k.dot(o, crayon(soot(), 20.0).hard(1.0))
+        k.dot(o, chalk(lemon(), 16.0).hard(1.0))
+        k.dot(o.add(v2(0.4, 0.4)), chalk(bone(), 9.0).hard(1.0))
+    }
+    k.fade = 1.0
+    k.own = was_own
+    k.back_to(was)
+}
+
+pub fn Pad.drip(mut k: Pad, o: V2, size: f32, hue: V3, times: f32, phase: f32, far: f32) {
+    if !k.live() { k.drop(o, size, hue); return }
+    let u = k.flow(times, phase)
+    let full = step(0.0, 0.50, u)
+    let fall = max(u - 0.56, 0.0) / 0.30
+    if fall >= 1.0 { return }
+    let was = k.alone(hash2(o.x.to_u32(), size.to_u32()))
+    k.slide(v2(0.0, size * 0.25 * full + far * fall * fall))
+    k.press(o.add(v2(0.0, -size * 0.7)), v2(0.0, 1.0), full * (1.0 + 0.45 * step(0.0, 0.3, fall)), mix(0.4, 1.0, full) * (1.0 - 0.16 * step(0.0, 0.3, fall)))
+    k.fade = step(1.0, 0.76, fall)
+    k.drop(o, size, hue)
+    k.fade = 1.0
+    k.free(2)
+    k.back_to(was)
+}
+
+pub fn Pad.drip_onto(mut k: Pad, o: V2, size: f32, hue: V3, times: f32, phase: f32, far: f32) {
+    if !k.live() { return }
+    let u = k.flow(times, phase)
+    let full = step(0.0, 0.50, u)
+    let fall = max(u - 0.56, 0.0) / 0.10
+    let was = k.alone(hash2(o.x.to_u32(), size.to_u32()))
+    if fall < 1.0 {
+        k.slide(v2(0.0, size * 0.25 * full + far * fall * fall))
+        k.press(o.add(v2(0.0, -size * 0.7)), v2(0.0, 1.0), full * (1.0 + 0.45 * step(0.0, 0.3, fall)), mix(0.4, 1.0, full) * (1.0 - 0.16 * step(0.0, 0.3, fall)))
+        k.drop(o, size, hue)
+        k.free(2)
+    } else if fall < 1.6 {
+        let v = (fall - 1.0) / 0.6
+        let foot = o.add(v2(0.0, far + size * 0.8))
+        for i in 0..6 {
+            let a = aim(-0.30 - 0.51 * f(i) + k.luck.sway(0.1), 1.0)
+            let far_ = size * (0.75 + 1.35 * sqrt(v)) * k.luck.span(0.8, 1.2)
+            k.tick(foot.go(a, far_ * mix(0.3, 0.8, v)), foot.go(a, far_), crayon(hue, mix(4.4, 3.0, v)).hard(1.0))
+        }
+    }
+    k.back_to(was)
+}
+
+fn Pad.loose_petal(mut k: Pad, o: V2, long: f32, hue: V3) {
+    let was_own = k.own
+    k.own = PETAL
+    let home = k.at
+    k.at = put(o.x, o.y + long * 0.5, long / 30.0, 0.0)
+    let one = k.area("1,15! -6,10 -13,2 -16,-7 -12,-13 -5,-11 1,-14 8,-12! 11,-15 16,-8 14,1 8,9")
+    k.claim(one[0])
+    k.scrub(one, crayon(soot(), 4.6).hard(1.0), Rub { turn: 0.4, gap: 0.56, rag: 0.3 })
+    for i in 0..11 { let x = -13.0 + f(i) * 2.7; k.line("${x},-10 ${x * 0.76},0 ${x * 0.18 + 0.6},12", on(soot(), hue, 3.2)) }
+    k.own = BLOOM
+    k.sketch_ring(one[0], crayon(soot(), 2.4).hard(1.0))
+    for one_ in ["1,13 -4,5 -7,-4", "1,13 2,4 1,-6", "1,13 7,5 10,-3"] { k.line(one_, crayon(soot(), 1.9).hard(1.0).flick(9.0 * long / 30.0)) }
+    k.at = home
+    k.own = was_own
+}
+
+pub fn Pad.things_fall(mut k: Pad, from: [(V2, f32, V3)], long: f32, petals: bool) {
+    if !k.live() { return }
+    for i in 0..from.len() {
+        let (o, far, hue) = from[i]
+        let seed = 3300 + i.to_u32() * 17
+        let u = k.flow(1.0, f(i) / f(from.len()) + 0.05 * sway(hash(seed))) / 0.66
+        if u >= 1.0 { continue }
+        let was = k.alone(seed)
+        let half = v2(0.0, long * 0.5)
+        let swing = TAU * (2.0 * u + unit(hash(seed + 3)))
+        let ease = step(0.0, 0.16, u)
+        k.slide(v2(46.0 * ease * sin(swing) + 60.0 * u * sway(hash(seed + 5)), far * u * mix(u, 1.0, 0.55)))
+        k.twist(o.add(half), ease * (1.0 * cos(swing) + 1.5 * u * sway(hash(seed + 7))))
+        k.press(o.add(half), v2(1.0, 0.0), 1.0 - 0.42 * ease * abs(sin(swing * 0.5 + 0.7)), 1.0)
+        k.fade = swell(u, 0.04, 0.07)
+        if petals { k.loose_petal(o, long, hue) } else { k.slim_leaf(o, o.add(v2(0.0, long)), long * 0.38, hue, i % 3 == 0) }
+        k.fade = 1.0
+        k.free(3)
+        k.back_to(was)
+    }
+}

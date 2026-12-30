@@ -1,3 +1,6 @@
 .tools/
 .DS_Store
 pictures/*.png
+loops/*.mp4
+showcase.*
+!showcase.sh

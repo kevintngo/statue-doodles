@@ -68,6 +68,17 @@ pub const BIG_STAR: u32 = 19
 @derive(Copy)
 pub struct Strew { pub lo: V2 = V2 {}, pub hi: V2 = V2 { x: 1200.0, y: 1600.0 }, pub least: f32 = 6.0, pub most: f32 = 34.0, pub count: u64 = 100, pub round: bool = false, pub margin: f32 = 6.0 }
 pub fn Pad.spots(mut k: Pad, q: Strew) -> Vec<(V2, f32)> {
+    if !k.live() { return k.look_for_spots(q) }
+    let i = k.cut.reel.asked
+    k.cut.reel.asked += 1
+    if i >= k.cut.reel.finds.len() {
+        let list = k.look_for_spots(q)
+        k.cut.reel.finds.push(Find { list, count: 0, luck: k.luck.s })
+    }
+    k.luck = Dice { s: k.cut.reel.finds[i].luck }
+    k.cut.reel.finds[i].list.clone()
+}
+fn Pad.look_for_spots(mut k: Pad, q: Strew) -> Vec<(V2, f32)> {
     let far = k.room(false, q.margin)
     let out: Vec<(V2, f32)> = []
     let mid = q.lo.lerp(q.hi, 0.5)
@@ -96,6 +107,23 @@ pub fn Pad.strew(mut k: Pad, q: Strew, kinds: [u32], hues: [V3]) {
     for g in k.spots(q) { k.one_doodle(kinds[k.luck.pick(kinds.len())], g.0, g.1, hues[k.luck.pick(hues.len())], hues[k.luck.pick(hues.len())]) }
 }
 pub fn Pad.one_doodle(mut k: Pad, kind: u32, c: V2, r: f32, hue: V3, two: V3) {
+    if !k.live() { return k.small_doodle(kind, c, r, hue, two) }
+    let h = hash2((c.x * 8.0).to_u32(), (c.y * 8.0).to_u32())
+    let phase = unit(h)
+    if kind == A_DROP && r >= 7.5 {
+        let u = k.flow(1.0, phase)
+        k.fade = swell(u, 0.16, 0.20)
+        k.slide(v2(0.0, mix(-34.0, 40.0, u)))
+        k.twist(c, 0.0)
+    } else {
+        k.pulse(c, 1.0 + (if kind == SOME_DOTS || kind == CROSSES { 0.10 } else { 0.32 }) * k.beat(2.0 + f(h.to_u64() % 3), phase))
+        k.twist(c, if kind == BIG_STAR { 0.22 * k.beat(1.0, phase) } else { 0.0 })
+    }
+    k.small_doodle(kind, c, r, hue, two)
+    k.free(2)
+    k.fade = 1.0
+}
+fn Pad.small_doodle(mut k: Pad, kind: u32, c: V2, r: f32, hue: V3, two: V3) {
     let a = k.luck.span(0.0, TAU)
     let line = min(max(r * 0.12, 2.0), 3.4)
     if r < 7.5 {

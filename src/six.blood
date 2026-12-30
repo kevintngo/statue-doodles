@@ -11,6 +11,9 @@ fn gate_side(m: f32, off: f32) -> Vec<V2> {
     out
 }
 
+fn Pad.turned(k: Pad) -> f32 { if k.live() { step(0.40, 0.47, k.now()) * step(0.80, 0.62, k.now()) } else { 0.0 } }
+fn Pad.rouse(k: Pad) -> f32 { if k.live() { step(0.52, 0.60, k.now()) * step(0.88, 0.76, k.now()) } else { 0.0 } }
+
 fn Pad.gate_stones(mut k: Pad) {
     let home = k.at
     k.at = Place {}
@@ -38,7 +41,10 @@ fn Pad.gate_stones(mut k: Pad) {
             let block = loosen(one)
             k.claim(block)
             let behind_beast = i == 12 + side
-            k.pattern([block.clone()], prints[if behind_beast { 3 } else { (i * 3 + side * 5) % 8 }])
+            let print = prints[if behind_beast { 3 } else { (i * 3 + side * 5) % 8 }]
+            let glow_ = if k.live() { bump(k.now(), 0.42 + 0.013 * f(i), 0.46 + 0.013 * f(i), 0.68 + 0.013 * f(i)) } else { 0.0 }
+            if glow_ > 0.0 { print = Print { ground: lit_up(print.ground, glow_), figure: lit_up(print.figure, glow_ * 0.6), ..print } }
+            k.pattern([block.clone()], print)
             k.sketch_ring(block, dark)
         }
         k.depth = d + 0.1
@@ -100,6 +106,7 @@ fn Pad.keyhole(mut k: Pad, c: V2) {
     k.trace_ring(grown(hole[0], 5.0), chalk(pale_gold(), 3.4).hard(1.0))
     k.depth = d - 0.1
     let steps: u64 = 9
+    let bright = k.turned()
     for i in 0..steps {
         let t = f(i) / f(steps)
         let y = mix(190.0, 34.0, power(t, 0.74))
@@ -107,12 +114,51 @@ fn Pad.keyhole(mut k: Pad, c: V2) {
         let w = mix(76.0, 9.0, power(t, 0.72))
         let x = 13.0 * sin(t * 3.4)
         let tread = k.area("${x - w},${y}! ${x + w},${y}! ${x + w * 0.94},${y2}! ${x - w * 0.94},${y2}!")
-        k.scrub(tread, chalk(if i % 2 == 0 { bone() } else { pale_gold() }, fit(mix(6.0, 2.6, t), 2.6, 6.0)).hard(1.0), Rub { turn: 0.05, gap: 0.44, rag: 0.1 })
+        let lamp_ = if k.live() { step(0.55, 0.95, sin(TAU * (k.flow(4.0, 0.0) - t))) } else { 0.0 }
+        k.scrub(tread, chalk((if i % 2 == 0 { bone() } else { pale_gold() }).lerp(gilt(), 0.75 * lamp_), fit(mix(6.0, 2.6, t), 2.6, 6.0)).hard(1.0), Rub { turn: 0.05, gap: 0.44, rag: 0.1 })
     }
-    for q in [(-44.0f32, -36.0f32, 12.0f32), (36.0, -50.0, 15.0), (2.0, -70.0, 8.0), (56.0, -8.0, 8.0), (-58.0, 2.0, 7.0), (-14.0, -30.0, 6.0), (18.0, -14.0, 6.0), (-30.0, 24.0, 6.0), (38.0, 22.0, 7.0), (-24.0, -64.0, 6.0), (60.0, -34.0, 5.0)] { let o = own.of(v2(q.0, q.1)); k.at = Place {}; k.star(o, q.2, if q.2 > 10.0 { 6 } else { 4 }, chalk(if q.2 > 10.0 { pale_gold() } else { bone() }, 2.8).hard(1.0)); k.at = own }
+    for q in [(-44.0f32, -36.0f32, 12.0f32), (36.0, -50.0, 15.0), (2.0, -70.0, 8.0), (56.0, -8.0, 8.0), (-58.0, 2.0, 7.0), (-14.0, -30.0, 6.0), (18.0, -14.0, 6.0), (-30.0, 24.0, 6.0), (38.0, 22.0, 7.0), (-24.0, -64.0, 6.0), (60.0, -34.0, 5.0)] { let o = own.of(v2(q.0, q.1)); k.at = Place {}; k.pulse(o, 1.0 + 0.36 * k.beat(3.0, q.0 * 0.017) + 0.7 * bright); k.star(o, q.2, if q.2 > 10.0 { 6 } else { 4 }, chalk(if q.2 > 10.0 { pale_gold() } else { bone() }, 2.8).hard(1.0)); k.free(1); k.at = own }
+    k.shooting(own, [v2(-66.0, -76.0), v2(64.0, 8.0)], 0.50, hole[0])
+    k.shooting(own, [v2(58.0, -84.0), v2(-60.0, -8.0)], 0.93, hole[0])
     for i in 0..40 { let q = v2(k.luck.sway(70.0), k.luck.span(-86.0, 60.0)); if inside([hole[0].clone()], own.of(q)) { k.dot(q, chalk(bone(), k.luck.span(2.0, 3.6)).hard(1.0)) } }
     k.depth = d
     k.at = home
+}
+
+fn Pad.shooting(mut k: Pad, own: Place, line: [V2], at: f32, hole: [V2]) {
+    if !k.live() { return }
+    let d = k.now() - at
+    let u = (d - floor(d)) * 10.0 / 0.9
+    if u >= 1.0 { return }
+    let was = k.alone(417)
+    let here = k.at
+    k.at = Place {}
+    let a = own.of(line[0].lerp(line[1], u))
+    let b = own.of(line[0].lerp(line[1], max(u - 0.34, 0.0)))
+    k.clip(hole)
+    k.fade = swell(u, 0.12, 0.25)
+    k.trace([a, a.lerp(b, 0.5), b], chalk(bone(), 4.6).hard(1.0).flick(26.0))
+    k.fade = 1.0
+    k.unfollow()
+    k.at = here
+    k.back_to(was)
+}
+
+fn Pad.light_out(mut k: Pad, c: V2) {
+    let much = k.turned()
+    if much <= 0.02 { return }
+    let was = k.alone(431)
+    for i in 0..34 {
+        let a = f(i) / 34.0 * TAU + 0.05
+        let from = 196.0 - 26.0 * abs(cos(a))
+        let long = (if i % 2 == 0 { 150.0 } else { 92.0 }) * (0.82 + 0.18 * k.beat(6.0, f(i) * 0.37))
+        k.fade = much
+        k.press(c.add(aim(a, from)), aim(a, 1.0), mix(0.15, 1.0, much), 1.0)
+        k.trace([c.add(aim(a, from)), c.add(aim(a + 0.012, from + long * 0.5)), c.add(aim(a, from + long))], chalk(if i % 3 == 0 { lemon() } else { bone() }, if i % 2 == 0 { 9.0 } else { 6.6 }).hard(1.0).flick(50.0))
+        k.free(1)
+    }
+    k.fade = 1.0
+    k.back_to(was)
 }
 
 fn Pad.drips(mut k: Pad, count: u64) {
@@ -134,41 +180,107 @@ fn Pad.drips(mut k: Pad, count: u64) {
         let sway_ = k.luck.sway(5.0)
         for j in 0..9 { let t = f(j) / 8.0; p.push(v2(at_x + sway_ * sin(t * 5.0) + k.luck.sway(1.4), low - 6.0 + long * t)) }
         let path = smooth(p)
+        let u = k.flow(if i % 3 == 0 { 2.0 } else { 1.0 }, unit(hash(i.to_u32() + 61)))
+        let grown_ = if k.live() { mix(0.55, 1.0, step(0.0, 0.62, u)) - 0.45 * step(0.74, 1.0, u) } else { 1.0 }
+        k.press(v2(at_x, low - 6.0), v2(0.0, 1.0), grown_, 1.0)
         k.trace(path, crayon(verdigris(), k.luck.span(4.0, 7.4)).hard(1.0))
         k.trace(piece(path, 0.0, k.luck.span(0.4, 0.8)), chalk(paint(128.0, 196.0, 178.0), 2.6).hard(1.0))
+        k.free(1)
         let end = at_share(path, 1.0)
         let r = k.luck.span(5.0, 8.4)
         let bead = curve([Knot { p: end.add(v2(0.0, -r * 2.2)), hard: true }, Knot { p: end.add(v2(r, 0.0)), hard: false }, Knot { p: end.add(v2(0.0, r * 1.1)), hard: false }, Knot { p: end.add(v2(-r, 0.0)), hard: false }], true)
+        let fall = (u - 0.64) / 0.20
+        let loose_ = k.live() && fall > 0.0 && fall < 1.0
+        k.slide(v2(0.0, if loose_ { 330.0 * fall * fall } else { (grown_ - 1.0) * long }))
+        k.pulse(end, if k.live() && fall >= 1.0 { step(0.84, 1.0, u) } else { 1.0 })
+        if loose_ { k.fade = step(1.0, 0.7, fall) }
         k.scrub([bead.clone()], crayon(verdigris(), 4.0).hard(1.0), Rub { turn: 1.2, gap: 0.40, rag: 0.0 })
         k.dot(end.add(v2(-r * 0.3, -r * 0.2)), chalk(bone(), 2.8).hard(1.0))
+        k.fade = 1.0
+        k.free(2)
     }
     k.at = home
 }
 
-fn Pad.spout(mut k: Pad, from: V2, m: f32) {
+fn Pad.spout(mut k: Pad, from: V2, m: f32, by: V2) {
     let home = k.at
     k.at = Place {}
+    k.tow(v2(from.x + m * 50.0, 1580.0), from, by)
+    k.roll(v2(0.0, 1.0), 4.4, 150.0, k.flow(11.0, 0.0))
     for i in 0..11 {
         let e = f(i) / 10.0
         let far = 24.0 + 46.0 * e + k.luck.sway(4.0)
         let p: Vec<V2> = [from.add(v2(k.luck.sway(4.0), k.luck.sway(6.0)))]
         for j in 1..15 { let t = f(j) / 14.0; p.push(v2(from.x + m * far * power(min(t * 3.0, 1.0), 0.6) + 5.0 * sin(t * 19.0 + e * 5.0) + k.luck.sway(1.6), from.y - 10.0 * (1.0 - t) + (1580.0 - from.y) * power(t, 1.25))) }
         let path = smooth(p)
-        k.trace(if i % 3 == 0 { path.clone() } else { piece(path, 0.0, k.luck.span(0.62, 1.0)) }, if i % 3 == 1 { chalk(bone(), 3.4).hard(1.0) } else { crayon(if i % 3 == 0 { verdigris() } else { deep_teal() }, k.luck.span(3.4, 5.6)).hard(1.0) })
+        let part = if i % 3 == 0 { 1.0 } else { k.luck.span(0.62, 1.0) }
+        let wet = if i % 3 == 1 { chalk(bone(), 3.4).hard(1.0) } else { crayon(if i % 3 == 0 { verdigris() } else { deep_teal() }, k.luck.span(3.4, 5.6)).hard(1.0) }
+        if k.live() && i % 3 != 0 {
+            let was = k.luck.s
+            for n in 0..3 {
+                let a = std.f32.fract(f(n) / 3.0 + 4.0 * k.now() + 0.37 * f(i))
+                k.luck = dice(810 + i.to_u32())
+                k.trace(piece(path, max(a - 0.10, 0.0), min(a + 0.12, 1.0)), wet)
+            }
+            k.luck = Dice { s: was }
+        } else { k.trace(if i % 3 == 0 { path.clone() } else { piece(path, 0.0, part) }, wet) }
     }
-    for _ in 0..26 { let y = k.luck.span(from.y + 80.0, 1560.0); k.drop(v2(from.x + m * k.luck.span(6.0, 84.0), y), k.luck.span(5.0, 9.0), verdigris()) }
+    for i in 0..26 {
+        let y = k.luck.span(from.y + 80.0, 1560.0)
+        let u = k.flow(3.0, (y - from.y) / 1300.0)
+        k.slide(v2(0.0, if k.live() { mix(from.y + 70.0, 1570.0, power(u, 1.3)) - y } else { 0.0 }))
+        if k.live() { k.fade = swell(u, 0.08, 0.06) }
+        k.drop(v2(from.x + m * k.luck.span(6.0, 84.0), y), k.luck.span(5.0, 9.0), verdigris())
+        k.fade = 1.0
+        k.free(1)
+        let _ = i
+    }
+    k.free(2)
     k.at = home
+}
+
+fn Pad.up_the_stair(mut k: Pad) {
+    let was = k.luck.s
+    for i in 0..3 {
+        let t = (f(i) + 0.10 + 2.0 * k.now()) / 3.0
+        t -= floor(t)
+        let tread = t * 9.0
+        let lift = floor(tread) + step(0.25, 0.85, tread - floor(tread))
+        let s = lift / 9.0
+        let y = mix(188.0, 34.0, power(s, 0.74))
+        let size = 0.86 * mix(1.0, 0.10, power(s, 0.72))
+        k.luck = dice(640)
+        k.depth = 2.6 + 0.1 * t
+        k.fade = swell(t, 0.03, 0.12)
+        k.act = walk(tread * 0.5, 0.9)
+        k.act = Acting { near: 0.16 * k.beat(5.0, f(i) * 0.3), ..k.act }
+        k.folk(put_back(606.0 + 13.0 * sin(s * 3.4), 1312.0 + y, size, 0.0), LAMP, verdigris(), soot(), gilt())
+    }
+    k.act = Acting {}
+    k.fade = 1.0
+    k.luck = Dice { s: was }
 }
 
 fn Pad.before_the_gate(mut k: Pad) {
     k.luck = dice(6117)
     k.at = Place {}
     k.depth = 3.0
+    let t = k.now()
+    let reach = if k.live() { step(0.10, 0.28, t) - step(0.60, 0.78, t) } else { 0.0 }
+    let steps = if k.live() { step(0.09, 0.12, t) * step(0.29, 0.26, t) + step(0.59, 0.62, t) * step(0.79, 0.76, t) } else { 0.0 }
+    k.act = walk(reach * 2.4, steps)
+    k.act = Acting { far: 0.0, bob: k.act.bob + 0.9 * k.beat(4.0, 0.0), ..k.act }
+    k.slide(v2(-116.0 * reach, 0.0))
     k.folk(put(812.0, 1514.0, 1.02, 0.0), LOAD_KEY, vermilion(), soot(), pale_gold())
     k.depth = 3.4
-    k.great_key(put(802.0, 1396.0, 0.98, -0.05), bone())
+    let key_ = put(802.0, 1396.0, 0.98, -0.05)
+    k.slide(v2(0.0, k.act.bob))
+    if k.live() { k.press(key_.o, key_.y, cos(TAU * step(0.31, 0.47, t)), 1.0) }
+    k.great_key(key_, bone())
+    k.free(if k.live() { 3 } else { 0 })
+    k.act = Acting {}
     k.depth = 2.6
-    k.folk(put_back(606.0, 1498.0, 0.86, 0.0), LAMP, verdigris(), soot(), gilt())
+    if k.live() { k.up_the_stair() } else { k.folk(put_back(606.0, 1498.0, 0.86, 0.0), LAMP, verdigris(), soot(), gilt()) }
     k.depth = 4.0
     for q in [(96.0f32, 1240.0f32, 62.0f32, 128.0f32), (214.0, 1330.0, 54.0, 176.0), (22.0, 1370.0, 50.0, 36.0), (312.0, 1420.0, 44.0, 262.0)] { k.thistle(v2(q.3, 1630.0), v2(q.0, q.1), q.2, oxblood()); k.depth += 0.3; k.thistle(v2(1200.0 - q.3, 1630.0), v2(1200.0 - q.0, q.1 + 24.0), q.2, oxblood()); k.depth += 0.3 }
 }
@@ -187,14 +299,16 @@ pub fn the_gate(move cut: Cut) -> Pad {
     k.at = Place {}
     k.depth = 12.0
     let l = k.gargoyle(put(246.0, 262.0, 0.88, -0.24))
+    let by_l = k.beak
     let r = k.gargoyle(put_back(954.0, 262.0, 0.88, 0.24))
+    let by_r = k.beak
     k.depth = 16.0
     k.gate_stones()
     k.depth = 14.0
     k.keyhole(v2(600.0, 1312.0))
     k.depth = 18.0
-    k.spout(l, -1.0)
-    k.spout(r, 1.0)
+    k.spout(l, -1.0, by_l)
+    k.spout(r, 1.0, by_r)
     k.depth = 15.0
     let slab_ = k.area("80,1514! 1120,1514! 1136,1548! 64,1548!")
     k.claim(slab_[0])
@@ -233,6 +347,8 @@ pub fn the_gate(move cut: Cut) -> Pad {
         for j in 0..2 { let p: Vec<V2> = []; for q in 0..19 { let t = f(q) / 18.0; p.push(v2(x + f(j) * 7.0 + 3.4 * noise2(t * 7.0, f(i) * 3.0 + f(j), 77), mix(top, 1510.0, t))) }; k.trace(smooth(p), crayon(umber(), if j == 0 { 4.2 } else { 2.6 }).hard(0.92)) }
         for _ in 0..7 { let y = k.luck.span(top + 20.0, 1440.0); let e = k.luck.span(14.0, 60.0); k.trace(smooth([v2(x + e, y), v2(x + e + k.luck.sway(3.0), y + 40.0), v2(x + e + k.luck.sway(3.0), y + k.luck.span(70.0, 150.0))]), crayon(rust(), 2.4).hard(0.85).flick(24.0)) }
     }
+    k.depth = 47.0
+    k.light_out(v2(600.0, 1312.0))
     k.depth = 60.0
     k.strew(Strew { least: 4.0, most: 13.0, count: 60 }, [A_STAR, BIG_STAR, SOME_DOTS], [soot(), rust(), verdigris()])
     k.paste()

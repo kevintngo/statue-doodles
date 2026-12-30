@@ -94,10 +94,18 @@ pub fn winding(base: [V2], far: f32, long: f32, phase: f32) -> Vec<V2> {
 }
 
 pub fn Pad.snake(mut k: Pad, a: Snake) {
+    let was_own = k.own
+    k.own = SNAKE
     let home = k.at
     let d = k.depth
     k.at = Place {}
     let b = spine_of(a, k.luck.seed())
+    k.seed = hash2(a.path[0].x.to_u32(), a.path[0].y.to_u32())
+    if k.live() {
+        let now = k.slither(b.mid, a.r)
+        k.follow_breathing(b.mid, now, if a.r > 40.0 { 0.085 } else { 0.0 }, 5.0, k.flow(3.0, 0.0))
+        k.on_lane(b.long - a.r, b.long, PACE)
+    }
     let way = aim(b.turn(b.long), 1.0)
     let m = a.under
     let c = a.hide
@@ -110,6 +118,7 @@ pub fn Pad.snake(mut k: Pad, a: Snake) {
     for i in 0..n {
         let s1 = b.long - f(i) * part
         let s0 = max(s1 - part - 1.5, 0.0)
+        k.on_lane(s0, s1, PACE)
         let w = b.wide((s0 + s1) * 0.5)
         k.depth = a.deep(d, f(i + 1), part)
         let free = 1.0 + 3.6 / max(w, 6.0)
@@ -127,6 +136,7 @@ pub fn Pad.snake(mut k: Pad, a: Snake) {
     while s > a.r {
         let w = b.wide(s)
         let lit = b.side(s).dot(light)
+        k.on_lane(s - w, s + w * 1.5, PACE)
         let dark: f32 = if lit > 0.0 { -1.0 } else { 1.0 }
         k.depth = a.deep(d, floor((b.long - s) / part) + 1.0, part)
         if w > 5.0 && abs(lit) > 0.16 {
@@ -140,6 +150,7 @@ pub fn Pad.snake(mut k: Pad, a: Snake) {
         let q = b.long - 3.0
         while q > a.r * 1.3 {
             let w = b.wide(q)
+            k.on_lane(q - w, q + w, PACE)
             k.depth = a.deep(d, floor((b.long - q) / part) + 1.0, part)
             k.tick(b.at(q, m * 0.57), b.at(q - w * 0.10, m * 0.97), pen(soot(), fit(w * 0.075, 1.5, 2.4)))
             q -= fit(w * 0.34, 4.2, 16.0)
@@ -149,12 +160,30 @@ pub fn Pad.snake(mut k: Pad, a: Snake) {
     for i in 0..n {
         let s1 = min(b.long - f(i) * part + 3.0, b.long)
         let s0 = max(b.long - f(i + 1) * part - 3.0, 0.0)
+        k.on_lane(s0, s1, PACE)
         k.depth = a.over(d, f(i + 1), part)
         for u in [1.0f32, -1.0] { k.sketch(b.edge(s0, s1, u), ink) }
         if m != 0.0 && b.wide((s0 + s1) * 0.5) > 6.0 { k.trace(b.edge(s0, s1, m * 0.56), pen(soot(), fit(a.r * 0.08, 1.7, 2.6))) }
     }
+    k.unfollow()
     k.depth = d
     k.at = home
+    k.own = was_own
+}
+fn Pad.slither(k: Pad, mid: [V2], r: f32) -> Vec<V2> {
+    let n = mid.len()
+    let p = unit(hash(k.seed))
+    let out: Vec<V2> = []
+    let big = r > 40.0
+    let wave = r * (if big { 14.0 } else { 11.6 })
+    let head = k.beat(1.0, p) * 0.55 + k.beat(2.0, p * 3.0) * 0.45
+    for i in 0..n {
+        let t = f(i) / f(n - 1)
+        let way = mid[umin(i + 12, n - 1)].sub(mid[if i >= 12 { i - 12 } else { 0 }]).norm().side()
+        let roll_ = sin(TAU * (f(i) * PACE / wave - k.flow(if big { 1.0 } else { 2.0 }, p)))
+        out.push(mid[i].go(way, r * (if big { 0.26 } else { 0.54 }) * step(0.0, 0.40, t) * roll_ + r * (if big { 0.30 } else { 0.95 }) * step(0.25, 1.05, t) * head))
+    }
+    out
 }
 
 fn Pad.coat(mut k: Pad, b: Spine, a: Snake, d: f32, part: f32) {
@@ -167,6 +196,7 @@ fn Pad.coat(mut k: Pad, b: Spine, a: Snake, d: f32, part: f32) {
     while s > a.r * 0.8 {
         let w = b.wide(s)
         if w < 3.6 { break }
+        k.on_lane(s - w * 2.8, s + w * 1.6, PACE)
         k.depth = a.over(d, floor((b.long - s) / part) + 1.0, part)
         let turn = b.turn(s)
         let ink = pen(soot(), fit(w * 0.10, 1.7, 3.0))
@@ -256,6 +286,9 @@ fn Pad.own_place(mut k: Pad, shape: [V2]) {
 
 fn Pad.tongue(mut k: Pad, stem: str, one: str, two: str) {
     let s = k.at.x.len()
+    let root = k.path(stem)[0]
+    k.lean(root, root.go(k.at.x, 30.0), 0.34 * k.beat(24.0, 0.0))
+    k.press(root, k.at.x, k.lick(4, k.seed), 1.0)
     for q in [stem.clone(), one.clone(), two.clone()] {
         let p = k.path(q)
         let (l, r) = sides(p, { _ => 1.2 * s })
@@ -263,6 +296,7 @@ fn Pad.tongue(mut k: Pad, stem: str, one: str, two: str) {
         k.trace(p, crayon(vermilion(), fit(s * 1.7, 2.8, 5.0)).hard(1.0))
     }
     k.line(stem, pen(oxblood(), fit(s * 0.6, 1.4, 2.2)))
+    k.free(2)
 }
 fn Pad.snake_eye(mut k: Pad, c: V2, r: f32, hue: V3, lean: f32) {
     let s = k.at.x.len()

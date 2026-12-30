@@ -19,7 +19,6 @@ pub fn scene(n: u64, cell: f32, frames: u64) -> Scene needs { std.tasks.Tasks } 
         6 => lion(cell)
         7 => cat(cell)
         8 => doll(cell)
-        9 => kirk(cell)
         _ => moon_statue(cell)
     }
 }

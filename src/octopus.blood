@@ -2,8 +2,22 @@ namespace doodle
 
 pub struct Arm_ { pub path: Vec<V2>, pub r: f32, pub side: f32 }
 fn Arm_.edges(a: Arm_) -> (Vec<V2>, Vec<V2>) { sides(a.path, { t => a.r * power(1.0 - t * 0.93, 0.86) }) }
+fn Pad.curling(k: Pad, rest: [V2], much: f32, phase: f32) -> Vec<V2> {
+    let out: Vec<V2> = [rest[0]]
+    let n = rest.len()
+    for i in 1..n {
+        let t = f(i) / f(n - 1)
+        let a = much * step(0.0, 0.40, t) * (0.66 * sin(TAU * (1.2 * t - k.flow(2.0, phase))) + 0.40 * sin(TAU * (0.4 * t + k.flow(1.0, phase * 3.0))))
+        out.push(out[i - 1].add(rest[i].sub(rest[i - 1]).turn(a)))
+    }
+    out
+}
 pub fn Pad.sucker_arm(mut k: Pad, a: Arm_, hue: V3, dark: V3, light: V3) {
     let (l, r) = a.edges()
+    if k.live() {
+        let now = k.curling(a.path, 0.46, unit(hash2(a.path[a.path.len() - 1].x.to_u32(), 9)))
+        k.follow(a.path, now)
+    }
     let shape = strip(l, r)
     k.claim(shape)
     k.scrub([shape.clone()], crayon(hue, min(max(a.r * 0.36, 3.8), 7.0)).hard(0.95), Rub { turn: 0.8, gap: 0.58, rag: 1.0 })
@@ -25,7 +39,9 @@ pub fn Pad.sucker_arm(mut k: Pad, a: Arm_, hue: V3, dark: V3, light: V3) {
         k.tick(b, b.go(way.side(), a.side * w * 0.52), blade(1.7).hard(0.85))
         far += max(w * 0.95, 4.6)
     }
+    k.unfollow()
 }
+pub fn Pad.waving(mut k: Pad, p: V2, a: f32, long: f32, much: f32) { k.lean(p, p.add(aim(a, long * 4.0)), much * (0.7 * k.beat(2.0, p.x * 0.0011 + p.y * 0.0007) + 0.3 * k.beat(3.0, p.x * 0.0017))) }
 pub fn Pad.coral(mut k: Pad, p: V2, a: f32, long: f32, wide: f32, hue: V3, dark: V3, n: u64) {
     let bend_ = k.luck.sway(0.24)
     let q = p.add(aim(a, long * 0.5)).add(aim(a + bend_, long * 0.5))
@@ -45,11 +61,16 @@ pub fn Pad.coral(mut k: Pad, p: V2, a: f32, long: f32, wide: f32, hue: V3, dark:
 }
 
 pub fn Pad.octopus(mut k: Pad, at: Place, arms: [Arm_], near: u64, hue: V3, dark: V3, light: V3) {
+    let was_own = k.own
+    k.own = BEAST
     let home = k.at
     let own = home.then(at)
     let s = own.x.len()
     let d = k.depth
     let ink = crayon(soot(), min(max(3.6 * s, 2.6), 4.0)).hard(0.95)
+    let mantle = own.of(v2(196.0, -118.0)).sub(own.of(v2(10.0, 0.0)))
+    k.lean(own.of(v2(-6.0, 14.0)), own.of(v2(170.0, -100.0)), 0.085 * k.beat(1.0, 0.0) + 0.030 * k.beat(3.0, 0.2))
+    k.press(own.of(v2(30.0, -20.0)), mantle, 1.0 - 0.045 * k.beat(4.0, 0.0), 1.0 + 0.055 * k.beat(4.0, 0.0))
     k.at = own
     k.depth = max(d - 0.7, 0.01)
     let o = own.of(v2(-24.0, -42.0))
@@ -59,10 +80,12 @@ pub fn Pad.octopus(mut k: Pad, at: Place, arms: [Arm_], near: u64, hue: V3, dark
     k.sketch_ring(hump[0], ink)
     k.at = Place {}
     let ball_ = blob(o, 13.0 * s, 9.6 * s, 0.10, 0.03, k.luck.seed())
+    k.press(o, v2(0.0, 1.0), k.wink(3, 5150), 1.0)
     k.scrub([ball_.clone()], crayon(ochre(), max(4.0 * s, 3.0)).hard(1.0), Rub { turn: 0.2, gap: 0.5, rag: 0.3 })
     k.trace_ring(ball_, pen(soot(), max(2.2 * s, 1.7)))
     k.trace([o.add(v2(-8.5 * s, 2.4 * s)), o.add(v2(0.0, 3.0 * s)), o.add(v2(8.5 * s, 2.6 * s))], pen(soot(), max(5.6 * s, 3.4)).hard(1.0))
     k.trace(smooth([o.add(v2(-16.0 * s, 1.0 * s)), o.add(v2(-8.0 * s, -6.6 * s)), o.add(v2(4.0 * s, -7.4 * s)), o.add(v2(16.0 * s, 0.0))]), ink.wider(max(4.4 * s, 3.0)))
+    k.free(1)
     k.at = own
     k.depth = max(d - 0.6, 0.01)
     let pipe = k.area("40,20 58,16 82,24 96,34! 88,48! 66,46 42,42")
@@ -84,11 +107,13 @@ pub fn Pad.octopus(mut k: Pad, at: Place, arms: [Arm_], near: u64, hue: V3, dark
     k.scrub(web, crayon(hue, max(7.0 * s, 4.0)).hard(0.96), Rub { turn: 1.1, gap: 0.56, rag: 1.2 })
     k.scrub(web, pastel(dark, max(6.0 * s, 3.8)).hard(0.92), Rub { turn: 1.6, gap: 0.9, rag: 1.4 })
     k.at = Place {}
+    k.free(2)
     for i in 0..arms.len() {
         k.depth = if i < near { max(d - 0.3 + f(i) * 0.01, 0.01) } else { d + f(i) * 0.01 }
         k.sucker_arm(arms[i], hue, dark, light)
     }
     k.depth = d
     k.at = home
+    k.own = was_own
 }
 fn q_of(q: (f32, f32)) -> V2 { v2(q.0, q.1) }

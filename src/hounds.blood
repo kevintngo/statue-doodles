@@ -12,10 +12,79 @@ fn along4(t: f32, l: Leg) -> f32 {
     mix(l.c, l.d, step(0.62, 1.0, t))
 }
 
-fn Pad.hound_leg(mut k: Pad, l: Leg, far: bool, coat: V3, ink: Stick) {
+fn leg_points(i: u64, tucked: bool) -> [(f32, f32); 5] {
+    if tucked {
+        if i == 0 { return [(52.0, -8.0), (60.0, 26.0), (30.0, 58.0), (-8.0, 66.0), (-26.0, 60.0)] }
+        if i == 1 { return [(-82.0, -26.0), (-58.0, 24.0), (-14.0, 30.0), (40.0, 66.0), (60.0, 70.0)] }
+        if i == 2 { return [(44.0, -8.0), (44.0, 30.0), (8.0, 46.0), (-36.0, 44.0), (-52.0, 34.0)] }
+        return [(-90.0, -26.0), (-78.0, 30.0), (-40.0, 46.0), (12.0, 84.0), (32.0, 90.0)]
+    }
+    if i == 0 { return [(60.0, -12.0), (92.0, 12.0), (140.0, 0.0), (194.0, -16.0), (210.0, -16.0)] }
+    if i == 1 { return [(-88.0, -12.0), (-124.0, 28.0), (-170.0, 34.0), (-216.0, 66.0), (-232.0, 72.0)] }
+    if i == 2 { return [(48.0, -8.0), (74.0, 26.0), (122.0, 28.0), (176.0, 16.0), (192.0, 18.0)] }
+    [(-98.0, -16.0), (-138.0, 16.0), (-188.0, 10.0), (-238.0, 34.0), (-254.0, 38.0)]
+}
+fn trunk_points(tucked: bool) -> [(f32, f32); 26] {
+    if tucked { return [(186.0, -66.0), (178.0, -74.0), (150.0, -82.0), (132.0, -94.0), (112.0, -102.0), (92.0, -96.0), (68.0, -76.0), (40.0, -64.0), (6.0, -74.0), (-30.0, -90.0), (-66.0, -90.0), (-98.0, -68.0), (-116.0, -36.0), (-112.0, -8.0), (-92.0, 4.0), (-66.0, -2.0), (-44.0, -18.0), (-16.0, -14.0), (16.0, 8.0), (46.0, 10.0), (70.0, -6.0), (84.0, -32.0), (102.0, -56.0), (128.0, -62.0), (158.0, -58.0), (180.0, -60.0)] }
+    [(186.0, -60.0), (178.0, -68.0), (150.0, -76.0), (132.0, -88.0), (112.0, -96.0), (92.0, -90.0), (68.0, -70.0), (40.0, -54.0), (6.0, -52.0), (-30.0, -60.0), (-66.0, -60.0), (-100.0, -46.0), (-124.0, -20.0), (-122.0, 4.0), (-98.0, 14.0), (-68.0, 2.0), (-42.0, -10.0), (-10.0, 2.0), (22.0, 20.0), (50.0, 18.0), (72.0, 0.0), (84.0, -26.0), (102.0, -50.0), (128.0, -56.0), (158.0, -52.0), (180.0, -54.0)]
+}
+fn tail_points(tucked: bool) -> [(f32, f32); 6] {
+    if tucked { return [(-104.0, -52.0), (-140.0, -66.0), (-178.0, -56.0), (-206.0, -26.0), (-240.0, -18.0), (-258.0, -36.0)] }
+    [(-112.0, -34.0), (-152.0, -54.0), (-198.0, -52.0), (-236.0, -78.0), (-268.0, -82.0), (-280.0, -62.0)]
+}
+fn tucked_in(stride: f32) -> f32 { 0.5 - 0.5 * cos(TAU * stride) }
+fn steer(d: V2) -> f32 { let a = std.f32.atan2(d.y, d.x); if a < -PI * 0.5 { a + TAU } else { a } }
+fn gait_leg(i: u64, stride: f32) -> Vec<V2> {
+    let long = leg_points(i, false)
+    let short = leg_points(i, true)
+    let w = tucked_in(stride)
+    let q = v2(mix(long[0].0, short[0].0, w), mix(long[0].1, short[0].1, w))
+    let p: Vec<V2> = [q]
+    let fold = max(sin(TAU * (if i % 2 == 0 { stride - 0.5 } else { stride })), 0.0)
+    for j in 0..4 {
+        let a = v2(long[j + 1].0 - long[j].0, long[j + 1].1 - long[j].1)
+        let b = v2(short[j + 1].0 - short[j].0, short[j + 1].1 - short[j].1)
+        let t = tucked_in(stride - 0.035 * f(j))
+        let bend_ = fold * (if i % 2 == 0 { if j == 0 { -0.20 } else { 0.62 } } else if j == 0 { -0.24 } else if j == 1 { 0.66 } else { 0.30 })
+        q = q.add(aim(mix(steer(a), steer(b), t) + bend_, mix(a.len(), b.len(), t)))
+        p.push(q)
+    }
+    p
+}
+fn gait_tail(stride: f32) -> Vec<V2> {
+    let long = tail_points(false)
+    let short = tail_points(true)
+    let p: Vec<V2> = []
+    for j in 0..6 {
+        let t = tucked_in(stride - 0.10 - 0.03 * f(j))
+        p.push(v2(mix(long[j].0, short[j].0, t), mix(long[j].1, short[j].1, t) + 3.4 * f(j) * sin(TAU * (stride - 0.16 * f(j)))))
+    }
+    p
+}
+fn gait_trunk(stride: f32) -> Vec<V2> {
+    let long = trunk_points(false)
+    let short = trunk_points(true)
+    let t = tucked_in(stride)
+    let p: Vec<V2> = []
+    for i in 0..26 { p.push(v2(mix(long[i].0, short[i].0, t), mix(long[i].1, short[i].1, t))) }
+    p
+}
+fn on_page(own: Place, p: [V2]) -> Vec<V2> {
+    let out: Vec<V2> = []
+    for q in p { out.push(own.of(q)) }
+    out
+}
+fn shared_out(path: [V2], count: u64) -> Vec<V2> {
+    let out: Vec<V2> = []
+    for i in 0..count { out.push(at_share(path, f(i) / f(count - 1))) }
+    out
+}
+
+fn Pad.hound_leg(mut k: Pad, l: Leg, i: u64, far: bool, coat: V3, ink: Stick) {
     let own = k.at
     let s = own.x.len()
     let mid = smooth(k.path(l.path))
+    if k.live() { k.follow(shared_out(mid, 44), shared_out(smooth(on_page(own, gait_leg(i, k.stride - (if far { 0.09 } else { 0.0 })))), 44)) }
     let (a, b) = sides(mid, { t => along4(t, l) * s * 0.5 })
     let one = closed(a, b, 3.0 * s)
     k.claim(one)
@@ -31,6 +100,7 @@ fn Pad.hound_leg(mut k: Pad, l: Leg, far: bool, coat: V3, ink: Stick) {
     k.scrub([paw.clone()], chalk(if far { coat.lerp(paint(96.0, 120.0, 112.0), 0.55) } else { coat }, fit(4.4 * s, 3.0, 5.4)).hard(1.0), Rub { turn: 0.4, gap: 0.40, rag: 0.1 })
     k.trace_ring(paw, ink)
     for j in 0..2 { let e = (f(j) - 0.5) * 4.6 * s; k.tick(end.go(u, 9.6 * s).go(v, e), end.go(u, 4.4 * s).go(v, e * 1.1), ink.wider(ink.wide * 0.62)) }
+    k.unfollow()
     k.at = own
 }
 
@@ -54,20 +124,30 @@ pub fn Pad.hound(mut k: Pad, at: Place, pose: u32, coat: Print, sash: V3) -> V2 
     } else {
         k.area("186,-60! 178,-68 150,-76 132,-88 112,-96 92,-90 68,-70 40,-54 6,-52 -30,-60 -66,-60 -100,-46 -124,-20 -122,4 -98,14 -68,2 -42,-10 -10,2 22,20 50,18 72,0 84,-26 102,-50 128,-56 158,-52 180,-54!")
     }
+    let hand = own.hand()
+    let go = k.stride
+    k.slide(own.x.mul(9.0 * k.beat(0.0, go)).go(own.y, 6.0 * k.beat(0.0, 2.0 * go - 0.25)))
+    k.twist(own.o, hand * 0.060 * k.beat(0.0, go + 0.12))
     k.depth = d + 0.4
     let tail = smooth(if pose == GATHERED { k.path("-104,-52 -140,-66 -178,-56 -206,-26 -240,-18 -258,-36") } else { k.path("-112,-34 -152,-54 -198,-52 -236,-78 -268,-82 -280,-62") })
     let (tl, tr) = sides(tail, { t => (6.4 - 4.6 * t) * s })
     let whip = closed(tl, tr, 2.0)
+    if k.live() { k.follow(shared_out(tail, 44), shared_out(smooth(on_page(own, gait_tail(go))), 44)) }
     k.claim(whip)
     k.at = Place {}
     k.scrub([whip.clone()], chalk(bone(), fit(4.4 * s, 3.0, 5.4)).hard(1.0), Rub { turn: 0.3, gap: 0.42, rag: 0.2 })
     k.sketch(tl, ink)
     k.sketch(tr, ink)
+    k.unfollow()
     k.at = own
     k.depth = d + 0.3
-    k.hound_leg(legs[0], true, bone(), ink)
-    k.hound_leg(legs[1], true, bone(), ink)
+    k.hound_leg(legs[0], 0, true, bone(), ink)
+    k.hound_leg(legs[1], 1, true, bone(), ink)
     k.depth = d
+    let body_: Vec<V2> = []
+    for q in trunk_points(pose == GATHERED) { body_.push(own.of(v2(q.0, q.1))) }
+    let body_now = on_page(own, gait_trunk(go))
+    k.morph(body_, body_now)
     k.claim(trunk[0])
     k.at = Place {}
     k.scrub(trunk, chalk(bone(), fit(8.0 * s, 5.0, 10.0)).hard(1.0), Rub { turn: 0.5, gap: 0.44, rag: 0.3 })
@@ -81,9 +161,11 @@ pub fn Pad.hound(mut k: Pad, at: Place, pose: u32, coat: Print, sash: V3) -> V2 
     k.pattern(cloak, print)
     k.at = own
     k.sketch_ring(trunk[0], ink)
+    k.unfollow()
     k.depth = d - 0.1
-    k.hound_leg(legs[2], false, bone(), ink)
-    k.hound_leg(legs[3], false, bone(), ink)
+    k.hound_leg(legs[2], 2, false, bone(), ink)
+    k.hound_leg(legs[3], 3, false, bone(), ink)
+    k.morph(body_, body_now)
     let up: f32 = if pose == GATHERED { -8.0 } else { 0.0 }
     for i in 0..4 { let x = 34.0 - f(i) * 15.0; k.trace(smooth([own.of(v2(x, -30.0 + up)), own.of(v2(x - 7.0, -12.0 + up)), own.of(v2(x - 3.0, 6.0 + up))]), thin) }
     k.trace(smooth([own.of(v2(62.0, -34.0 + up)), own.of(v2(46.0, -26.0 + up)), own.of(v2(40.0, -8.0 + up)), own.of(v2(46.0, 6.0 + up))]), thin.wider(thin.wide * 1.3))
@@ -110,12 +192,18 @@ pub fn Pad.hound(mut k: Pad, at: Place, pose: u32, coat: Print, sash: V3) -> V2 
     for q in [(88.0f32, -74.0f32), (87.0, -62.0), (93.0, -49.0)] { k.dot(v2(q.0, q.1 + h), crayon(sash, fit(5.4 * s, 3.4, 7.0)).hard(1.0)) }
     k.depth = d
     k.at = home
-    own.of(v2(84.0, -80.0 + h))
+    let ring = own.of(v2(84.0, -80.0 + h))
+    k.beak = k.carried(ring).sub(ring)
+    k.unfollow()
+    k.free(2)
+    ring
 }
 
 pub fn Pad.frond(mut k: Pad, path: [V2], wide: f32, under: V3, over: V3) {
     let home = k.at
     k.at = Place {}
+    let end_ = path[path.len() - 1]
+    k.lean(path[0], end_, k.wind(end_, 0.085))
     let long = length_of(path)
     let gap = fit(wide * 0.15, 7.0, 15.0)
     let far = long * 0.10
@@ -141,7 +229,23 @@ pub fn Pad.frond(mut k: Pad, path: [V2], wide: f32, under: V3, over: V3) {
         far += gap * mix(1.15, 0.62, t)
     }
     k.trace(path, crayon(over, fit(wide * 0.045, 3.0, 5.4)).hard(1.0))
+    k.free(1)
     k.at = home
+}
+
+fn crozier_way(foot: V2, c: V2, r: f32, m: f32, curl: f32) -> Vec<V2> {
+    let raw: Vec<V2> = []
+    let top = c.add(v2(-m * r, 0.0))
+    for i in 0..14 { let t = f(i) / 14.0; raw.push(foot.lerp(top, t).add(v2(-m * 16.0 * sin(PI * t) + m * 7.0 * sin(TAU * t), 0.0))) }
+    for i in 0..46 { let t = f(i) / 45.0; raw.push(c.add(v2(-m * cos(t * TAU * 1.62 * curl), -sin(t * TAU * 1.62 * curl)).mul(r * (1.0 - 0.80 * power(t, 0.86))))) }
+    smooth(raw)
+}
+pub fn Pad.uncurl(mut k: Pad, foot: V2, c: V2, r: f32, left: bool) {
+    if !k.live() { return }
+    let m: f32 = if left { -1.0 } else { 1.0 }
+    let a = unit(hash((c.x + 30.0).to_u32()))
+    let by = v2(r * 0.17 * k.beat(2.0, a) + r * 0.05 * k.beat(5.0, a * 3.0), r * 0.055 * k.beat(2.0, a + 0.3))
+    k.follow(shared_out(crozier_way(foot, c, r, m, 1.0), 240), shared_out(crozier_way(foot, c.add(by), r, m, 1.0 + 0.085 * k.beat(2.0, a + 0.22)), 240))
 }
 
 pub fn Pad.crozier(mut k: Pad, foot: V2, c: V2, r: f32, left: bool, thick: f32, hue: V3, dark: V3) {
@@ -149,11 +253,10 @@ pub fn Pad.crozier(mut k: Pad, foot: V2, c: V2, r: f32, left: bool, thick: f32, 
     k.at = Place {}
     let m: f32 = if left { -1.0 } else { 1.0 }
     let d = k.depth
-    let raw: Vec<V2> = []
-    let top = c.add(v2(-m * r, 0.0))
-    for i in 0..14 { let t = f(i) / 14.0; raw.push(foot.lerp(top, t).add(v2(-m * 16.0 * sin(PI * t) + m * 7.0 * sin(TAU * t), 0.0))) }
-    for i in 0..46 { let t = f(i) / 45.0; raw.push(c.add(v2(-m * cos(t * TAU * 1.62), -sin(t * TAU * 1.62)).mul(r * (1.0 - 0.80 * power(t, 0.86))))) }
-    let path = smooth(raw)
+    let path = crozier_way(foot, c, r, m, 1.0)
+    let lanes: u64 = 240
+    k.uncurl(foot, c, r, left)
+    let gap_ = length_of(path) / f(lanes - 1)
     let share = 14.0 / 60.0
     let (l, r2) = sides(path, { t => thick * (if t < share { 1.0 } else { 1.0 - 0.68 * (t - share) / (1.0 - share) }) })
     let long = length_of(path)
@@ -169,6 +272,7 @@ pub fn Pad.crozier(mut k: Pad, foot: V2, c: V2, r: f32, left: bool, thick: f32, 
         let foot_ = o.go(v, w * 0.7)
         let h = w * 1.9
         let hook = curve([Knot { p: foot_.go(u, -h * 0.34), hard: true }, Knot { p: foot_.go(v, h * 0.62).go(u, -h * 0.12), hard: false }, Knot { p: foot_.go(v, h * 0.98).go(u, h * 0.42), hard: false }, Knot { p: foot_.go(v, h * 0.60).go(u, h * 0.72), hard: true }, Knot { p: foot_.go(v, h * 0.52).go(u, h * 0.32), hard: false }, Knot { p: foot_.go(u, h * 0.42), hard: true }], true)
+        k.on_lane(far - w, far + w, gap_)
         if i % 2 == 0 || t > share {
             k.claim(hook)
             k.scrub([hook.clone()], crayon(if i % 2 == 0 { hue } else { dark }, fit(w * 0.4, 3.0, 5.4)).hard(1.0), Rub { turn: 0.5, gap: 0.44, rag: 0.2 })
@@ -186,6 +290,7 @@ pub fn Pad.crozier(mut k: Pad, foot: V2, c: V2, r: f32, left: bool, thick: f32, 
         let one: Vec<V2> = []
         for j in a..b + 1 { one.push(l[j]) }
         for j in 0..b + 1 - a { one.push(r2[b - j]) }
+        k.on_lane(long * f(a) / f(n - 1), long * f(b) / f(n - 1), gap_)
         k.claim(one)
         let way = path[umin(a + 3, n - 1)].sub(path[a]).norm()
         k.scrub([one.clone()], crayon(hue, fit(thick * 0.42, 3.4, 6.4)).hard(1.0), Rub { turn: std.f32.atan2(way.y, way.x) + 0.9, gap: 0.44, rag: 0.2 })
@@ -197,12 +302,15 @@ pub fn Pad.crozier(mut k: Pad, foot: V2, c: V2, r: f32, left: bool, thick: f32, 
         let v = heading_at(path, t).side()
         let u = heading_at(path, t)
         let w = thick * (if t < share { 1.0 } else { 1.0 - 0.68 * (t - share) / (1.0 - share) })
+        k.on_lane(far - w, far + w, gap_)
         k.trace(smooth([o.go(v, -w * 0.84), o.go(u, w * 0.40), o.go(v, w * 0.84)]), crayon(dark, fit(w * 0.22, 2.0, 3.4)).hard(1.0))
         k.dot(o.go(u, w * 0.62), crayon(dark, fit(w * 0.34, 2.4, 5.0)).hard(1.0))
         far += w * 1.15
     }
+    k.on_lane(0.0, long, gap_)
     k.sketch(l, crayon(soot(), 3.4).hard(1.0))
     k.sketch(r2, crayon(soot(), 3.4).hard(1.0))
+    k.unfollow()
     k.depth = d
     k.at = home
 }
@@ -212,6 +320,8 @@ pub fn Pad.inkcap(mut k: Pad, foot: V2, high: f32, lean: f32) {
     k.at = Place {}
     let ink = crayon(soot(), fit(high * 0.020, 2.4, 4.2)).hard(1.0)
     let top = foot.add(v2(lean, -high))
+    k.lean(foot, top, k.wind(top, 0.045))
+    k.press(foot, v2(0.0, -1.0), 1.0 + 0.012 * k.beat(3.0, foot.x * 0.003), 1.0)
     let mid = smooth([foot, foot.lerp(top, 0.4).add(v2(-lean * 0.22, 0.0)), foot.lerp(top, 0.72), top])
     let (l, r) = sides(mid, { t => high * (0.034 - 0.012 * t) })
     let stem = closed(l, r, 1.0)
@@ -241,6 +351,7 @@ pub fn Pad.inkcap(mut k: Pad, foot: V2, high: f32, lean: f32) {
         k.trace(smooth([a.go(v, -high * 0.020), a.go(u, -high * 0.018), a.go(v, high * 0.020)]), crayon(soot(), fit(high * 0.014, 2.0, 3.2)).hard(1.0))
     }
     k.sketch_ring(cap, ink)
+    k.free(2)
     k.depth = d
     k.at = home
 }

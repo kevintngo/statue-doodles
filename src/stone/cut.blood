@@ -1,7 +1,7 @@
 namespace doodle
 
-pub struct Cut { pub w: u64, pub h: u64, pub ox: f32, pub oy: f32, pub zoom: f32, pub rgba: Vec<u8>, pub deep: Vec<u16>, pub cloth: Vec<V3>, pub cw: u64, pub ch: u64 }
-pub fn Cut.none() -> Cut { Cut { w: 0, h: 0, ox: 0.0, oy: 0.0, zoom: 1.0, rgba: [], deep: [], cloth: [], cw: 0, ch: 0 } }
+pub struct Cut { pub w: u64, pub h: u64, pub ox: f32, pub oy: f32, pub zoom: f32, pub rgba: Vec<u8>, pub deep: Vec<u16>, pub cloth: Vec<V3>, pub cw: u64, pub ch: u64, pub reel: Reel }
+pub fn Cut.none() -> Cut { Cut { w: 0, h: 0, ox: 0.0, oy: 0.0, zoom: 1.0, rgba: [], deep: [], cloth: [], cw: 0, ch: 0, reel: Reel.still() } }
 
 pub fn take(n: u64, zoom: f32, tries: u64) -> Cut needs { std.tasks.Tasks } {
     let sc = scene(n, if zoom > 1.9 { 0.62 } else { 1.1 }, 160)
@@ -23,7 +23,7 @@ pub fn take(n: u64, zoom: f32, tries: u64) -> Cut needs { std.tasks.Tasks } {
     let cloth: Vec<V3> = [q for q in sc.cloth]
     let cw = sc.cw
     let ch = sc.ch
-    Cut { w, h, ox, oy, zoom, rgba, deep, cloth, cw, ch }
+    Cut { w, h, ox, oy, zoom, rgba, deep, cloth, cw, ch, reel: Reel.still() }
 }
 
 pub fn Cut.pack(c: Cut) -> Vec<u8> {
@@ -42,7 +42,7 @@ pub fn unpack(d: [u8]) -> Cut {
     let r = std.bytes.Reader.new(d)
     let n: Vec<u64> = []
     for _ in 0..7 { n.push((r.u32_le() ?? 0).to_u64()) }
-    let c = Cut { w: n[0], h: n[1], ox: f(n[2]), oy: f(n[3]), zoom: f(n[4]) / 1000.0, rgba: [], deep: [], cloth: [], cw: n[5], ch: n[6] }
+    let c = Cut { w: n[0], h: n[1], ox: f(n[2]), oy: f(n[3]), zoom: f(n[4]) / 1000.0, rgba: [], deep: [], cloth: [], cw: n[5], ch: n[6], reel: Reel.still() }
     let all = c.w * c.h
     c.rgba = Vec.with_capacity<u8>(all * 4)
     c.rgba.push_bytes(d[28..28 + all * 4])

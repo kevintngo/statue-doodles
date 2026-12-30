@@ -1,0 +1,222 @@
+namespace doodle
+
+pub struct Part { text: str, bar: u64, push: Vec<V2>, sings: bool }
+@derive(Copy)
+pub struct Strike { pub key: u64, pub push: f32, pub gain: f32, pub at: f64, pub free: f64 }
+pub struct Piece { pub strikes: Vec<Strike>, pub strokes: Vec<Stroke>, pub cuts: Vec<f64>, pub long: f64 }
+
+const LEAD_IN: f64 = 0.08
+const TEMPO: [(f32, f32); 26] = [
+    (1.0, 105.0), (2.0, 111.0), (3.0, 114.0), (5.0, 116.0), (7.0, 114.0), (8.0, 109.0), (8.75, 99.0), (9.0, 108.0), (10.0, 115.0), (12.0, 118.0), (14.0, 118.0), (15.0, 116.0), (16.0, 111.0)
+    (16.8, 97.0), (17.0, 104.0), (18.0, 108.0), (19.0, 111.0), (20.0, 114.0), (21.0, 119.0), (22.0, 115.0), (22.62, 90.0), (23.0, 82.0), (24.0, 79.0), (25.0, 70.0), (27.0, 64.0), (40.0, 64.0)
+]
+const BREATHS: [(f32, f32); 3] = [(9.0, 0.03), (17.0, 0.07), (23.0, 0.17)]
+
+fn along_curve(c: [V2], x: f32) -> f32 {
+    if x <= c[0].x { return c[0].y }
+    for i in 1..c.len() { if x <= c[i].x { return mix(c[i - 1].y, c[i].y, (x - c[i - 1].x) / max(c[i].x - c[i - 1].x, 0.001)) } }
+    c[c.len() - 1].y
+}
+pub fn time_of(bar: f32) -> f64 {
+    let speeds: Vec<V2> = [v2(q.0, q.1) for q in TEMPO]
+    let parts: u64 = 96
+    let sum: f64 = LEAD_IN
+    let n = ((bar - 1.0) * f(parts) + 0.5).to_u64()
+    for i in 0..n { sum += 180.0 / (along_curve(speeds, 1.0 + (f(i) + 0.5) / f(parts)) * f(parts)).to_f64() }
+    for b in BREATHS { if bar > b.0 - 0.001 { sum += b.1.to_f64() } }
+    sum
+}
+
+fn key_of(t: str) -> u64 {
+    let b: [u8] = t
+    let base: u64 = match b[0] {
+        'C' => 0
+        'D' => 2
+        'E' => 4
+        'F' => 5
+        'G' => 7
+        'A' => 9
+        _ => 11
+    }
+    let i: u64 = 1
+    if b[i] == '#' {
+        base += 1
+        i += 1
+    } else if b[i] == 'b' {
+        base += 11
+        base -= 12
+        i += 1
+    }
+    base + 12 + (b[i] - '0').to_u64() * 12
+}
+
+fn eighths(t: str) -> f32 {
+    let b: [u8] = t
+    let whole: f32 = 0.0
+    let part: f32 = 0.0
+    for c in b {
+        if c == '.' {
+            part = 0.1
+        } else if c >= '0' && c <= '9' {
+            let q = f((c - '0').to_u64())
+            if part > 0.0 {
+                whole += q * part
+                part *= 0.1
+            } else { whole = whole * 10.0 + q }
+        }
+    }
+    whole
+}
+struct Word { keys: Vec<u64>, at: f32, long: f32, rolled: bool, fresh: bool, lift: f32 }
+fn read_part(p: Part) -> Vec<Word> {
+    let out: Vec<Word> = []
+    let at: f32 = 0.0
+    for t in p.text.split(" ") {
+        if t == "|" || t == "" { continue }
+        let half = t.split(":")
+        let tail = half[1].clone()
+        let w = Word { keys: [], at: f(p.bar) + at / 6.0, long: 0.0, rolled: tail.contains("~"), fresh: tail.contains("*"), lift: (if tail.contains("^") { 9.0 } else { 0.0 }) - (if tail.contains("_") { 9.0 } else { 0.0 }) }
+        w.long = eighths(tail)
+        if half[0] != "r" { for k in half[0].split("+") { w.keys.push(key_of(k)) } }
+        at += w.long
+        if w.keys.len() > 0 { out.push(w) }
+    }
+    out
+}
+fn pedal_after(bar: f32) -> f32 {
+    if bar >= 24.999 { return 60.0 }
+    if bar >= 21.999 && bar < 22.65 { return 22.6667 }
+    f((bar + 1.004).to_u64())
+}
+
+const RIDE: [(f32, f32); 12] = [(1.0, 2.6), (3.0, 1.6), (6.0, 1.4), (8.0, 1.9), (10.0, 0.9), (15.0, 0.0), (17.0, 0.5), (19.9, 0.0), (21.0, -2.4), (22.9, -2.8), (23.0, 2.0), (25.0, 2.6)]
+fn ridden(bar: f32) -> f32 {
+    let line: Vec<V2> = [v2(q.0, q.1) for q in RIDE]
+    from_db(along_curve(line, bar).to_f64()).to_f32()
+}
+fn piano_parts() -> Vec<Part> {
+    [
+        Part { sings: true, bar: 1, push: [v2(1.0, 64.0), v2(2.0, 70.0), v2(3.0, 66.0), v2(4.0, 71.0), v2(5.0, 68.0), v2(6.0, 74.0), v2(7.0, 70.0), v2(8.0, 58.0), v2(9.0, 50.0)]
+            text: "A4:2 D5:2 E5:2 | F5:4 E5:2 | G4:2 C5:2 D5:2 | E5:4 D5:2 | F4:2 Bb4:2 C5:2 | D5:3 C5:1 A4:2 | Bb4:2 A4:2 G4:2 | E4:6" }
+        Part { sings: true, bar: 8, push: [v2(8.0, 42.0), v2(9.0, 38.0)], text: "D4:2 C#4:4" }
+        Part { sings: false, bar: 1, push: [v2(1.0, 41.0), v2(4.0, 45.0), v2(6.0, 48.0), v2(8.0, 42.0), v2(9.0, 42.0)]
+            text: "D2:1^ A2:1 D3:1 F3:1 A3:1 D4:1 | C#2:1^ A2:1 C#3:1 G3:1 A3:1 C#4:1 | C2:1^ G2:1 C3:1 E3:1 G3:1 C4:1 | B1:1^ G2:1 B2:1 F3:1 G3:1 B3:1 | Bb1:1^ F2:1 Bb2:1 D3:1 F3:1 Bb3:1 | A1:1^ F2:1 A2:1 Eb3:1 F3:1 A3:1 | G1:1^ D2:1 G2:1 Bb2:1 D3:1 G3:1 | A1:1^ E2:1 A2:1 E3:1 G3:1 A3:1" }
+        Part { sings: true, bar: 9, push: [v2(9.0, 58.0), v2(10.0, 66.0), v2(12.0, 67.0), v2(14.0, 69.0), v2(15.0, 71.0), v2(16.0, 73.0), v2(16.9, 62.0)]
+            text: "r:2 D5:2 A5:2 | G5:4 E5:2 | r:2 C5:2 E5:2 | G5:4 D5:2 | r:2 D5:2 F5:2 | F5:4 Eb5:2 | D5:2 G5:2 Bb5:2 | C#5:1 E5:1 G5:1 Bb5:1 A5:1 G5:1" }
+        Part { sings: false, bar: 9, push: [v2(9.0, 46.0), v2(12.0, 51.0), v2(15.0, 55.0), v2(16.0, 60.0), v2(17.0, 46.0)]
+            text: "D2:1^ A2:1 F3:1 A3:1 F3:1 A2:1 | C#2:1^ A2:1 G3:1 A3:1 G3:1 A2:1 | C2:1^ G2:1 E3:1 G3:1 E3:1 G2:1 | B1:1^ G2:1 F3:1 G3:1 F3:1 G2:1 | Bb1:1^ F2:1 D3:1 F3:1 D3:1 F2:1 | A1:1^ F2:1 C3:1 F3:1 C3:1 F2:1 | G1:1^ D2:1 Bb2:1 D3:1 G3:1 D3:1 | A1:1^ E2:1 G2:1 C#3:1 E3:1 G3:1" }
+        Part { sings: false, bar: 17, push: [v2(17.0, 58.0), v2(18.0, 60.0), v2(19.0, 64.0), v2(20.0, 70.0), v2(20.9, 78.0)]
+            text: "F3+C4+F4:2 Bb3+F4+Bb4:2 C4+G4+C5:2 | D4+A4+D5:4 C4+G4+C5:2 | A3+E4+A4:2 D4+A4+D5:2 E4+B4+E5:2 | G4+D5+G5:4 E4+B4+E5:2" }
+        Part { sings: false, bar: 17, push: [v2(17.0, 50.0), v2(18.0, 50.0), v2(19.0, 48.0), v2(20.0, 58.0), v2(20.9, 70.0)], text: "Bb1+F2:6 | C2+G2:6 | D2:1^ A2:1 D3:1 F3:1 D3:1 A2:1 | E2:1^ C3:1 G3:1 C4:1 G3:1 C3:1" }
+        Part { sings: false, bar: 21, push: [v2(21.0, 92.0), v2(22.0, 104.0), v2(22.7, 98.0)], text: "A4+D5+A5:2 D5+A5+D6:2 E5+A5+E6:2 | F5+A5+F6:4^ E5+G5+C#6+E6:2" }
+        Part { sings: false, bar: 21, push: [v2(21.0, 72.0), v2(22.0, 82.0), v2(22.9, 78.0)]
+            text: "F1+F2:0.5^ A2:0.5 D3:0.5 A3:0.5 D4:0.5 A3:0.5 D3:0.5 A2:0.5 D3:0.5 A3:0.5 D4:0.5 A3:0.5 | A1+A2:0.5^ D3:0.5 F3:0.5 A3:0.5 D4:0.5 F4:0.5 A4:0.5 F4:0.5 A1+A2:0.5^ G3:0.5 C#4:0.5 E4:0.5" }
+        Part { sings: true, bar: 23, push: [v2(23.0, 52.0), v2(24.0, 54.0), v2(24.8, 46.0)], text: "D5:6 | F5:4 E5:2" }
+        Part { sings: false, bar: 23, push: [v2(23.0, 38.0), v2(24.0, 36.0), v2(25.0, 34.0)], text: "D1+D2:1^ A2:1 D3:1 F3:1 A3:1 D4:1 | D2:1^ Bb2:1 D3:1 G3:1 Bb3:1 D4:1" }
+        Part { sings: false, bar: 25, push: [v2(25.0, 48.0), v2(25.6, 48.0), v2(26.0, 43.0), v2(26.7, 38.0)], text: "D2+A2+D3+F#3+A3+D4+F#4+A4+D5+F#5:4~ A5:2 | D6:2 F#6:2 A6:8" }
+        Part { sings: false, bar: 26, push: [v2(26.0, 38.0)], text: "r:4 D1+D2:8" }
+    ]
+}
+fn cello_parts() -> Vec<Part> {
+    [
+        Part { sings: true, bar: 8, push: [v2(8.0, 10.0), v2(9.0, 52.0), v2(10.0, 62.0), v2(11.0, 56.0), v2(12.0, 64.0), v2(13.0, 58.0), v2(14.0, 66.0), v2(15.0, 64.0), v2(16.0, 70.0), v2(17.0, 50.0), v2(18.0, 30.0), v2(20.0, 42.0), v2(21.0, 80.0), v2(22.0, 90.0), v2(22.9, 82.0), v2(23.0, 42.0), v2(24.0, 36.0), v2(25.0, 34.0), v2(26.3, 26.0), v2(27.4, 4.0)]
+            text: "A3:8* D4:2 E4:2 | F4:4 E4:2 | G3:2* C4:2 D4:2 | E4:4 D4:2 | F3:2* Bb3:2 C4:2 | D4:3 C4:1 A3:2 | Bb3:2* C4:2 D4:2 | E4:6 | F4:6 | E4:6 | D4:6 | C4:6 | A3:2* D4:2 E4:2 | F4:4 E4:2 | D4:6* | Bb3:6 | A3:15" }
+        Part { sings: true, bar: 17, push: [v2(17.0, 26.0), v2(18.0, 30.0), v2(19.0, 38.0), v2(20.0, 48.0), v2(21.0, 70.0), v2(22.0, 80.0), v2(22.9, 72.0), v2(23.0, 34.0), v2(25.0, 30.0), v2(26.3, 24.0), v2(27.4, 3.0)]
+            text: "Bb2:6* | C3:6 | D3:6 | E3:6 | F3:6* | A2:6 | D3:27*" }
+    ]
+}
+
+pub fn compose() -> Piece {
+    let p = Piece { strikes: [], strokes: [], cuts: [], long: time_of(25.0) + 7.0 }
+    let d = dice(1887)
+    for part in piano_parts() {
+        let words = read_part(part)
+        for i in 0..words.len() {
+            let w = words[i]
+            let start = time_of(w.at)
+            let bar_at = w.at - f(w.at.to_u64())
+            let first = bar_at < 0.01
+            let beat = abs(bar_at * 3.0 - f((bar_at * 3.0 + 0.5).to_u64())) < 0.02
+            let base = along_curve(part.push, w.at) + w.lift + (if first { 2.0 } else if beat { 0.0 } else { -2.5 })
+            let ends = w.at + w.long / 6.0
+            let free = time_of(max(pedal_after(w.at), ends)) + 0.045
+            let gain = ridden(w.at)
+            if part.sings && i + 1 < words.len() {
+                let q = words[i + 1]
+                let near = max(q.keys[0].to_f32(), w.keys[0].to_f32()) - min(q.keys[0].to_f32(), w.keys[0].to_f32()) < 2.5
+                if near && q.at < pedal_after(w.at) + 0.01 { free = time_of(q.at) + 0.09 }
+            }
+            for j in 0..w.keys.len() {
+                let top = j == w.keys.len() - 1
+                let spread: f64 = if w.rolled { 0.078 * j.to_f64() - 0.0011 * (j * j).to_f64() } else { 0.009 * j.to_f64() }
+                let push = base + d.miss(2.6) + (if w.keys.len() > 1 && !top { -7.0 } else { 0.0 }) + (if w.rolled { f(j) * 0.9 + (if top { 6.0 } else { 0.0 }) } else { 0.0 })
+                let at = start + spread + d.miss(0.0055).to_f64() - (if part.sings { 0.006 } else { 0.0 })
+                p.strikes.push(Strike { key: w.keys[j], push: min(max(push, 18.0), 124.0), gain, at: max64(at, 0.03), free })
+            }
+        }
+    }
+    for part in cello_parts() {
+        let words = read_part(part)
+        for i in 0..words.len() {
+            let w = words[i]
+            let ends = w.at + w.long / 6.0
+            let swell_: f32 = if w.long >= 4.0 { 4.0 } else { 1.0 }
+            let a = along_curve(part.push, w.at + 0.02)
+            let b = along_curve(part.push, mix(w.at, ends, 0.45)) + swell_
+            let c = along_curve(part.push, ends - 0.03) - swell_
+            p.strokes.push(Stroke { key: w.keys[0], at: time_of(w.at) + d.miss(0.007).to_f64(), until: time_of(ends) + 0.02, d0: max(a, 1.0) / 100.0, d1: max(b, 1.0) / 100.0, d2: max(c, 0.5) / 100.0, gain: ridden(mix(w.at, ends, 0.3)), bow: w.fresh, side: if part.bar == 8 { 0.16 } else { 0.30 }, luck: d.seed() })
+        }
+    }
+    for bar in [1.0f32, 3.0, 5.0, 8.0, 11.0, 13.0, 15.0, 17.0, 19.0, 21.0, 23.0, 25.0] { p.cuts.push(time_of(bar)) }
+    p
+}
+
+pub fn Piece.notes(p: Piece) -> str {
+    let out: str = ""
+    for s in p.strikes { out.push("piano ${s.at} ${s.key} ${s.push} ${s.free}\n") }
+    for s in p.strokes { out.push("cello ${s.at} ${s.key} ${s.d1 * 100.0} ${s.until}\n") }
+    for c in p.cuts { out.push("cut ${c}\n") }
+    out.push("end ${p.long}\n")
+    out
+}
+
+pub fn Piece.play(p: Piece, piano: Piano, cellos: Cellos, loud: f64) -> Wave needs { std.tasks.Tasks } {
+    let steps = fine_steps()
+    let long = (p.long * RATE).to_u64()
+    let struck: Vec<Voice> = [piano.strike(s.key, s.push, s.gain, s.at * RATE, s.free * RATE) for s in p.strikes]
+    let bowed: Vec<Voice> = []
+    for s in p.strokes { cellos.draw(Stroke { at: s.at * RATE, until: s.until * RATE, ..s.clone() }, mut bowed) }
+    let keys = perform(piano.takes, struck, long, steps)
+    let bows = perform(cellos.takes, bowed, long, steps)
+    for tone in [low_cut(32.0), bell_tone(260.0, -2.0, 1.1), bell_tone(3200.0, 1.6, 0.8)] {
+        toned(mut keys.l, tone)
+        toned(mut keys.r, tone)
+    }
+    for tone in [low_cut(58.0), bell_tone(300.0, -1.5, 1.0), bell_tone(3100.0, -2.0, 0.8), high_cut(11000.0)] {
+        toned(mut bows.l, tone)
+        toned(mut bows.r, tone)
+    }
+    let bow_gain = from_db(-1.4).to_f32()
+    let send = Wave.quiet(long)
+    for i in 0..long {
+        bows.l[i] = bows.l[i] * bow_gain
+        bows.r[i] = bows.r[i] * bow_gain
+        let kl = keys.l[i] * 0.36 + bows.l[i] * 0.52
+        let kr = keys.r[i] * 0.36 + bows.r[i] * 0.52
+        send.l[i] = kl * 0.74 + kr * 0.26
+        send.r[i] = kr * 0.74 + kl * 0.26
+    }
+    toned(mut send.l, low_cut(150.0))
+    toned(mut send.r, low_cut(150.0))
+    let wet = ring_in(send, stone_hall(4.2))
+    let out = Wave.quiet(long)
+    for i in 0..long {
+        let left = f(long - i) / (2.6 * 48000.0)
+        let fade = if left < 1.0 { step(0.0, 1.0, left) } else { 1.0 }
+        out.l[i] = (keys.l[i] + bows.l[i] + wet.l[i]) * fade
+        out.r[i] = (keys.r[i] + bows.r[i] + wet.r[i]) * fade
+    }
+    scaled(mut out, from_db(loud - program_loudness(out)).to_f32())
+    hold_under(mut out, from_db(-1.4).to_f32())
+    out
+}

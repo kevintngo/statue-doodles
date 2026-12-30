@@ -14,116 +14,177 @@ fn Shape.scooped(s: Shape, d0: f32, p: V3) -> f32 {
     d
 }
 
+fn tube(p: V3, a: V3, b: V3, c: V3, ra: f32, rb: f32, swell: f32) -> f32 {
+    let best: f32 = 1.0e9
+    let t: f32 = 0.0
+    for i in 0..9 {
+        let s = f(i) / 8.0
+        let q = a.lerp(b, s).lerp(b.lerp(c, s), s).sub(p)
+        let far = q.dot(q)
+        if far < best { best = far; t = s }
+    }
+    let u = b.sub(a)
+    let w = c.sub(b).sub(u)
+    for _ in 0..4 {
+        let q = a.go(u, 2.0 * t).go(w, t * t).sub(p)
+        let v = u.go(w, t).mul(2.0)
+        let bend = v.dot(v) + 2.0 * q.dot(w)
+        t = sat(t - q.dot(v) / max(bend, 0.4 * v.dot(v)))
+    }
+    a.go(u, 2.0 * t).go(w, t * t).sub(p).len() - mix(ra, rb, power(max(t, 0.0001), swell))
+}
 fn cat_body(p: V3) -> f32 {
     let q = v3(sqrt(p.x * p.x + 0.2), p.y, p.z)
-    let d = min(bar(p, v3(0.0, -152.0, 8.0), 28.0, v3(0.0, -104.0, -11.0), 31.0), bar(p, v3(0.0, -104.0, -11.0), 31.0, v3(0.0, -52.0, -46.0), 41.0))
-    d = smin(d, egg(p, v3(0.0, -132.0, 24.0), v3(28.0, 46.0, 28.0)), 14.0)
-    d = smin(d, bar(p, v3(0.0, -160.0, 17.0), 22.0, v3(0.0, -220.0, 25.0), 16.5), 15.0)
-    d = smin(d, egg(p, v3(0.0, -44.0, -55.0), v3(38.0, 44.0, 43.0)), 14.0)
-    d = smin(d, egg(q, v3(20.0, -122.0, 14.0), v3(14.0, 34.0, 21.0)), 12.0)
-    let thigh = egg(q, v3(30.0, -46.0, -24.0), v3(18.0, 41.0, 41.0))
-    d = smin(d, thigh, 7.0)
-    let shank = min(bar(q, v3(33.0, -34.0, 10.0), 13.0, v3(33.0, -9.0, -18.0), 9.0), bar(q, v3(33.0, -8.0, -34.0), 8.0, v3(32.0, -7.5, 26.0), 8.4))
-    d = smin(d, shank, 6.0)
-    d = smin(d, egg(q, v3(31.5, -8.0, 33.0), v3(11.0, 8.6, 15.0)), 4.0)
-    let leg = min(bar(q, v3(15.0, -122.0, 32.0), 15.0, v3(12.6, -66.0, 41.0), 10.6), bar(q, v3(12.6, -66.0, 41.0), 10.6, v3(12.6, -14.0, 40.0), 8.4))
-    d = smin(d, leg, 7.0)
-    let paw = egg(q, v3(12.8, -8.4, 51.0), v3(10.6, 8.8, 15.5))
-    for i in 0..2 { paw = smax(paw, -bar(q, v3(9.4 + 6.4 * f(i), -11.0, 63.0), 0.8, v3(9.8 + 5.6 * f(i), -15.6, 53.0), 0.4), 1.6) }
-    d = smin(d, paw, 4.0)
-    let tail = min(bar(p, v3(0.0, -18.0, -78.0), 12.0, v3(3.0, -11.0, -112.0), 10.0), bar(p, v3(3.0, -11.0, -112.0), 10.0, v3(10.0, -19.0, -146.0), 8.6))
-    d = smin(d, tail, 6.0)
-    smax(d, p.sub(v3(9.0, -18.0, -140.0)).dot(v3(0.10, -0.30, -0.95)) - 0.6 * noise3(p.x * 0.2, p.y * 0.2, p.z * 0.2, 7001), 0.4)
+    let d = min(bar(p, v3(0.0, -150.0, 6.0), 28.0, v3(0.0, -100.0, -16.0), 33.0), bar(p, v3(0.0, -100.0, -16.0), 33.0, v3(0.0, -50.0, -48.0), 43.0))
+    d = smin(d, egg(p, v3(0.0, -130.0, 20.0), v3(28.0, 48.0, 29.0)), 16.0)
+    d = smin(d, bar(p, v3(0.0, -154.0, 12.0), 26.0, v3(0.0, -207.0, 23.0), 21.5), 18.0)
+    d = smin(d, egg(p, v3(0.0, -45.0, -56.0), v3(41.0, 45.0, 46.0)), 24.0)
+    d = smin(d, egg(q, v3(19.0, -120.0, 9.0), v3(15.0, 38.0, 24.0)), 20.0)
+    let thigh = egg(q, v3(31.0, -46.0, -26.0), v3(20.0, 44.0, 45.0))
+    d = smin(d, thigh, 20.0)
+    let shank = bar(q, v3(34.0, -9.4, -34.0), 9.6, v3(33.6, -8.0, 24.0), 8.8)
+    d = smin(d, shank, 14.0)
+    d = smin(d, egg(q, v3(33.6, -8.6, 31.0), v3(12.0, 9.2, 15.0)), 5.0)
+    let leg = tube(q, v3(15.5, -120.0, 25.0), v3(11.4, -62.0, 41.0), v3(12.4, -12.0, 38.0), 15.8, 9.4, 0.8)
+    d = smin(d, leg, 9.0)
+    let paw = egg(q, v3(12.6, -9.0, 47.0), v3(11.6, 9.6, 15.5))
+    for i in 0..2 {
+        let x = 8.8 + 7.6 * f(i)
+        let toe = min(bar(q, v3(x, -3.0, 60.4), 0.9, v3(x, -10.0, 63.0), 0.9), bar(q, v3(x, -10.0, 63.0), 0.9, v3(x, -15.6, 59.6), 0.6))
+        paw = smax(paw, -toe, 2.0)
+    }
+    d = smin(d, paw, 5.0)
+    if p.z < -36.0 { d = smin(d, tube(p, v3(0.0, -30.0, -70.0), v3(1.0, -5.0, -116.0), v3(10.0, -22.0, -152.0), 19.0, 9.8, 0.8), 12.0) }
+    smax(d, p.sub(v3(9.0, -18.0, -142.0)).dot(v3(0.10, -0.30, -0.95)) - 0.6 * noise3(p.x * 0.2, p.y * 0.2, p.z * 0.2, 7001), 0.4)
+}
+
+fn cat_skull(q: V3) -> f32 {
+    let d = egg(q, v3(0.0, -4.0, -4.0), v3(29.0, 25.5, 29.0))
+    d = smin(d, egg(q, v3(15.0, 7.0, 6.0), v3(15.0, 14.0, 17.0)), 10.0)
+    d = smin(d, egg(q, v3(0.0, 8.6, 20.0), v3(14.0, 11.0, 15.0)), 9.0)
+    d = smin(d, bar(q, v3(0.0, -11.0, 19.0), 8.6, v3(0.0, 2.6, 32.4), 5.0), 9.0)
+    d = smin(d, egg(q, v3(6.2, 9.4, 27.4), v3(8.4, 6.8, 9.2)), 4.0)
+    d = smin(d, egg(q, v3(0.0, 16.6, 23.0), v3(7.4, 5.2, 8.4)), 4.0)
+    let e = q.sub(v3(12.6, -1.4, 18.6))
+    let lid = egg(v3(e.x * 0.966 - e.y * 0.259, e.y * 0.966 + e.x * 0.259, e.z), V3 {}, v3(8.8, 5.8, 5.0))
+    d = smin(d, lid, 6.0)
+    let nose = smax(egg(q, v3(0.0, 3.8, 33.6), v3(5.6, 4.4, 5.6)), v3(0.62, 0.78, 0.0).dot(q.sub(v3(3.4, 5.0, 0.0))), 0.8)
+    smin(d, nose, 1.4)
+}
+fn bent_far(x: f32, y: f32, a: V2, b: V2, c: V2) -> (f32, f32) {
+    let best: f32 = 1.0e6
+    let at: f32 = 0.0
+    let from = a
+    for i in 1..11 {
+        let t = f(i) / 10.0
+        let to = a.lerp(b, t).lerp(b.lerp(c, t), t)
+        let u = to.sub(from)
+        let w = v2(x, y).sub(from)
+        let k = sat(w.dot(u) / max(u.dot(u), 0.0001))
+        let far = w.go(u, -k).len()
+        if far < best { best = far; at = (f(i) - 1.0 + k) / 10.0 }
+        from = to
+    }
+    (best, at)
+}
+fn lid_line(q: V3) -> f32 {
+    if q.z < 4.0 { return 9.0 }
+    let (far, t) = bent_far(q.x, q.y, v2(6.2, 0.2), v2(13.2, 8.2), v2(23.0, -3.4))
+    far - 0.95 * mix(0.45, 1.0, step(0.0, 0.62, t)) * sqrt(max(sin(PI * mix(0.10, 0.99, t)), 0.0)) - 0.10
+}
+fn smile_line(q: V3) -> f32 {
+    if q.z < 10.0 { return 9.0 }
+    let (a, _) = bent_far(q.x, q.y, v2(0.0, 7.0), v2(0.0, 9.0), v2(0.0, 12.0))
+    let (b, _) = bent_far(q.x, q.y, v2(0.0, 12.0), v2(4.6, 15.4), v2(9.8, 12.2))
+    min(a, b)
+}
+fn cat_ear(q: V3) -> f32 {
+    let e = q.sub(v3(18.4, -17.4, -4.0))
+    let ex = e.x * 0.940 + e.y * 0.342
+    let ey = e.y * 0.940 - e.x * 0.342
+    let gx = ex * 0.891 - e.z * 0.454
+    let gz = e.z * 0.891 + ex * 0.454
+    let h = sat(-ey / 30.0)
+    let leaf = smax(v2(gx - 19.0, ey).len() - 35.0, v2(gx + 19.0, ey).len() - 35.0, 4.0)
+    let fold = gz - 0.030 * gx * gx + 2.0
+    let shell = smax(leaf, abs(fold) - mix(5.0, 2.0, h), 2.4)
+    let bowl = max(leaf + 3.0, 1.2 - fold - 1.4 * h)
+    smax(shell, -bowl, 1.4)
 }
 fn cat_head(h: V3) -> f32 {
-    let q = v3(sqrt(h.x * h.x + 0.12), h.y, h.z)
-    let d = egg(q, v3(0.0, -2.0, -2.0), v3(27.0, 24.0, 28.0))
-    d = smin(d, egg(q, v3(13.0, 7.0, 8.0), v3(14.5, 13.5, 16.0)), 8.0)
-    d = smin(d, bar(q, v3(0.0, -13.0, 18.0), 7.4, v3(0.0, 2.6, 35.0), 4.8), 8.0)
-    d = smin(d, egg(q, v3(0.0, 8.6, 25.0), v3(11.5, 9.0, 13.0)), 6.0)
-    d = smin(d, egg(q, v3(5.6, 9.0, 30.4), v3(7.4, 6.4, 8.4)), 3.0)
-    d = smin(d, egg(q, v3(0.0, 16.6, 26.0), v3(6.6, 4.8, 8.0)), 3.0)
-    d = smin(d, egg(q, v3(0.0, 3.4, 38.0), v3(4.2, 2.9, 3.6)), 1.6)
-    d = smax(d, -bar(q, v3(0.0, 6.0, 42.0), 0.5, v3(0.0, 12.0, 40.0), 0.7), 1.0)
-    d = smax(d, -min(bar(q, v3(0.0, 12.6, 40.0), 0.7, v3(6.0, 14.4, 36.4), 0.9), bar(q, v3(6.0, 14.4, 36.4), 0.9, v3(12.6, 12.4, 25.0), 0.6)), 1.2)
-    d = smin(d, bar(q, v3(6.0, -6.6, 27.0), 2.8, v3(22.0, -12.4, 13.0), 2.6), 4.0)
-    d = smax(d, -egg(q, v3(13.4, -2.6, 24.0), v3(8.8, 4.6, 7.0)), 1.6)
-    let e = q.sub(v3(14.6, -17.0, -3.0))
-    let ex = e.x * 0.9801 + e.y * 0.1987
-    let ey = e.y * 0.9801 - e.x * 0.1987
-    let gx = ex * 0.9211 - e.z * 0.3894
-    let gz = e.z * 0.9211 + ex * 0.3894
-    let leaf = max(v2(gx - 62.0, ey).len(), v2(gx + 62.0, ey).len()) - 75.4
-    let bowl = max(leaf + 2.6, -(gz + 1.6 + (ey + 44.0) * 0.05))
-    let ear = smax(leaf, abs(gz) - 5.0 - 0.05 * (ey + 44.0), 3.6)
-    ear = smax(ear, -bowl, 1.2)
-    smin(d, ear, 5.0)
+    let q = v3(sqrt(h.x * h.x + 0.10), h.y, h.z)
+    let d0 = cat_skull(q)
+    let d = smin(d0, cat_ear(q), 6.0)
+    if q.z > 4.0 && d0 < 4.0 {
+        d = smax(d, -max(smile_line(q) - 0.50, -d0 - 0.45), 0.9)
+        d = smax(d, -max(bar(q, v3(2.2, 5.4, 38.0), 0.5, v3(4.4, 4.4, 36.6), 0.9), -d0 - 1.2), 0.5)
+    }
+    d
 }
 fn cat_chunk(p: V3) -> f32 {
-    let e = v3(abs(p.x) - 40.0, abs(p.y - 36.0) - 16.0, abs(p.z + 26.0) - 74.0)
-    v3(max(e.x, 0.0), max(e.y, 0.0), max(e.z, 0.0)).len() + min(max(e.x, max(e.y, e.z)), 0.0) - 26.0 + 5.0 * noise3(p.x * 0.02, p.y * 0.03, p.z * 0.02, 7003)
+    let e = v3(abs(p.x) - 52.0, abs(p.y - 34.0) - 12.0, abs(p.z + 26.0) - 86.0)
+    v3(max(e.x, 0.0), max(e.y, 0.0), max(e.z, 0.0)).len() + min(max(e.x, max(e.y, e.z)), 0.0) - 22.0 + 6.0 * noise3(p.x * 0.02, p.y * 0.03, p.z * 0.02, 7003) * step(-2.0, 14.0, p.y)
 }
 fn cat_far(s: Shape, p: V3) -> f32 {
-    let d = smin(cat_body(p), cat_head(s.hair.at.back(p)), 9.0)
+    let d = smin(cat_body(p), cat_head(s.hair.at.back(p)), 10.0)
     d = smin(d, cat_chunk(p), 3.0)
     s.scooped(d, p)
 }
 fn cat_gold(s: Shape, p: V3) -> f32 {
     let h = s.hair.at.back(p)
-    let q = v3(abs(h.x), h.y, h.z)
-    let e = q.sub(v3(13.4, -2.6, 17.2))
-    let r = v3(e.x * 0.87 - e.z * 0.50, e.y * 0.97 + e.x * 0.22, e.z * 0.87 + e.x * 0.50)
-    let almond = max(v2(r.x, r.y - 9.4).len(), v2(r.x, r.y + 9.0).len()) - 12.7
-    let eye = max(max(almond, e.len() - 8.4), -(v2(r.x * 4.4, r.y * 0.9).len() - 3.6))
-    let t = v3(p.x, p.y + 184.0, p.z - 21.0)
+    let q = v3(sqrt(h.x * h.x + 0.10), h.y, h.z)
+    if s.pick == 1 { return max(lid_line(q), abs(cat_skull(q) + 0.30) - 0.80) * s.hair.at.size }
+    let t = v3(p.x, p.y + 178.0, p.z - 17.0)
     let u = v3(t.x, t.y * 0.94 - t.z * 0.34, t.z * 0.94 + t.y * 0.34)
-    let round = v2(u.x, u.z).len()
     let a = std.f32.atan2(u.x, u.z)
-    let band = max(abs(round - 23.4) - 1.5, abs(u.y) - 4.6)
-    band = min(band, v2(round - 24.6, abs(u.y) - 5.0).len() - 1.5)
-    let j = (floor(a / TAU * 30.0 + 0.5)) * TAU / 30.0
-    band = min(band, u.sub(v3(sin(j) * 25.0, 0.0, cos(j) * 25.0)).len() - 1.9)
-    let m = p.sub(v3(0.0, -158.0, 53.0 + 1.0))
+    let round = v2(u.x, u.z).len() - 0.62 * max(u.y + 2.0, 0.0) * (0.5 + 0.5 * cos(a))
+    let band = max(abs(round - 27.4) - 1.5, abs(u.y) - 4.4)
+    band = min(band, v2(round - 28.4, abs(u.y) - 4.8).len() - 1.4)
+    let j = (floor(a / TAU * 34.0 + 0.5)) * TAU / 34.0
+    let out_ = 28.9 + 0.62 * (1.0 + cos(j))
+    band = min(band, u.sub(v3(sin(j) * out_, 0.0, cos(j) * out_)).len() - 1.8)
+    let m = p.sub(v3(0.0, -148.0, 53.0))
     let moon = max(v2(m.x, m.y).len() - 12.0, -(v2(m.x, m.y + 5.6).len() - 9.6))
     moon = max(moon, abs(m.z) - 1.7)
-    let link = bar(m, v3(-9.4, -7.0, 0.0), 0.9, v3(0.0, -17.0, -1.6), 0.9)
-    let link2 = bar(m, v3(9.4, -7.0, 0.0), 0.9, v3(0.0, -17.0, -1.6), 0.9)
-    min(eye, min(band, min(moon, min(link, min(link2, 50.0)))))
+    let link = min(bar(m, v3(-9.4, -7.0, 0.0), 0.9, v3(0.0, -19.0, -7.4), 0.9), bar(m, v3(9.4, -7.0, 0.0), 0.9, v3(0.0, -19.0, -7.4), 0.9))
+    min(band, min(moon, link))
 }
 
 fn cat_scoops() -> Vec<Lump> {
     let k: Vec<Lump> = []
     let d = dice(7015)
-    for i in 0..46 {
-        let a = d.span(0.0, TAU)
-        let up = d.span(-0.55, 1.0)
-        let face_ = v3(cos(a) * 66.0, 36.0 + up * 34.0, -26.0 + sin(a) * 100.0)
-        let out_ = v3(cos(a) * 0.9, up * 0.55, sin(a) * 0.72).norm()
-        let r = d.span(26.0, 64.0)
-        let bite = d.span(4.0, 11.0)
+    for i in 0..26 {
+        let a = f(i) * 2.399963 + d.sway(0.3)
+        let up = d.span(-0.50, 1.0)
+        let face_ = v3(cos(a) * 76.0, 36.0 + up * 28.0, -26.0 + sin(a) * 110.0)
+        let out_ = v3(cos(a) * 0.9, up * 0.60, sin(a) * 0.72).norm()
+        let r = d.span(44.0, 92.0)
+        let bite = d.span(4.0, 9.0)
         let side = v3(d.sway(1.0), d.sway(1.0), d.sway(1.0))
-        k.push(Lump { kind: BALL, a: face_.go(out_, r - bite), b: face_.go(side.norm(), r * 0.62), ra: r, more: v3(d.span(0.35, 0.8), d.span(0.55, 0.95), r * 1.1) })
-    }
-    for q in [(v3(31.0, -70.0, -58.0), v3(0.62, -0.42, -0.66), 34.0f32, 4.2f32), (v3(-34.0, -58.0, -50.0), v3(-0.8, -0.3, -0.5), 30.0, 4.4), (v3(33.0, -118.0, 0.0), v3(0.95, -0.2, -0.2), 26.0, 2.8), (v3(-31.0, -112.0, 6.0), v3(-0.96, -0.1, 0.2), 30.0, 3.2), (v3(8.0, -128.0, -34.0), v3(0.1, -0.5, -0.86), 36.0, 5.0)] {
-        let n = q.1.norm()
-        k.push(Lump { kind: BALL, a: q.0.go(n, q.2 - q.3), b: q.0.go(v3(0.3, -0.8, 0.4), q.2 * 0.55), ra: q.2, more: v3(0.42, 0.85, q.2 * 1.0) })
+        k.push(Lump { kind: BALL, a: face_.go(out_, r - bite), b: face_.go(side.norm(), r * 0.62), ra: r, more: v3(d.span(0.22, 0.5), d.span(0.50, 0.80), r * 1.1) })
     }
     k
 }
 
 fn cat(cell: f32) -> Scene needs { std.tasks.Tasks } {
-    let k: f32 = 2.5
+    let k: f32 = 2.8
     let own = frame(V3 {}, 1.0, 0.0, 0.0, 0.0)
-    let at = frame(v3(0.0, -238.0, 32.0), 1.14, 0.40, 0.02, 0.03)
-    let glass = carve(Shape { kind: 13, head: Head.none(), hair: Hair { locks: [], at }, lumps: cat_scoops() }, v3(-74.0, -320.0, -152.0), v3(74.0, 84.0, 84.0), cell * 0.62)
-    let gold = carve(Shape { kind: 14, head: Head.none(), hair: Hair { locks: [], at }, lumps: [] }, v3(-44.0, -266.0, -12.0), v3(44.0, -140.0, 82.0), cell * 0.42)
+    let at = frame(v3(0.0, -230.0, 27.0), 1.28, 0.40, 0.08, 0.05)
+    let glass = carve(Shape { kind: 13, head: Head.none(), hair: Hair { locks: [], at }, lumps: cat_scoops() }, v3(-84.0, -300.0, -152.0), v3(84.0, 84.0, 96.0), cell * 0.62)
+    let gold = carve(Shape { kind: 14, head: Head.none(), hair: Hair { locks: [], at }, lumps: [] }, v3(-48.0, -266.0, -16.0), v3(48.0, -130.0, 86.0), cell * 0.42)
     let m = Mesh.new()
     m.join(glass, own, GLASS)
+    for i in 0..m.p.len() {
+        let p = m.p[i]
+        if p.y < -186.0 { m.s[i] = CALM } else if p.y > -5.0 && cat_body(p) > 1.2 { m.s[i] = RAW }
+    }
     m.join(gold, own, INLAY)
+    let lids = Shape { kind: 14, head: Head.none(), hair: Hair { locks: [], at }, lumps: [], pick: 1 }
+    m.join(carve(lids, v3(-42.0, -246.0, 14.0), v3(42.0, -204.0, 76.0), cell * 0.22), own, INLAY)
     let whole = Mesh.new()
-    whole.join(m, frame(v3(600.0, 1240.0, 0.0), k, -0.72, 0.10, 0.0), 99)
+    whole.join(m, frame(v3(655.0, 1290.0, 0.0), k, -0.72, 0.10, 0.0), 99)
     let faces: Vec<V3> = []
     let b = aged(move whole, k, faces, 0.0, cell)
     b.clear = true
-    Scene { b, small: k, faces, quiet: 0.0, at: v2(280.0, 415.0), size: v2(780.0, 1075.0), room: studio(), cloth: [], cw: 0, ch: 0, note: "", shiny: true }
+    Scene { b, small: k, faces, quiet: 0.0, at: v2(380.0, 470.0), size: v2(640.0, 1050.0), room: studio(), cloth: [], cw: 0, ch: 0, note: "", shiny: true }
 }

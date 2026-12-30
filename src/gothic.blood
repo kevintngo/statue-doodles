@@ -1,14 +1,19 @@
 namespace doodle
 
 pub fn Pad.twice(mut k: Pad, path: [V2], one: Stick, two: Stick) {
+    let was_own = k.own
+    k.own = LINES
     let off = v2(k.luck.sway(4.4), k.luck.sway(4.4))
     let ghost: Vec<V2> = []
     for q in path { ghost.push(q.add(off)) }
     k.trace(path, one)
     k.trace(piece(ghost, k.luck.span(0.0, 0.2), k.luck.span(0.7, 1.0)), two)
+    k.own = was_own
 }
 
 pub fn Pad.roundel(mut k: Pad, c: V2, r: f32, n: u64, turn: f32, one: Stick, two: Stick) {
+    let was_own = k.own
+    k.own = LINES
     k.twice(circle(c, r), one, two)
     k.trace_ring(circle(c, r * 0.90), two)
     k.trace_ring(foil(c, r * 0.80, n, turn), one)
@@ -19,6 +24,7 @@ pub fn Pad.roundel(mut k: Pad, c: V2, r: f32, n: u64, turn: f32, one: Stick, two
         k.dot(c.add(aim(a, r * 0.74)), one.wider(max(r * 0.05, 3.0)))
     }
     k.trace_ring(circle(c, r * 0.16), one)
+    k.own = was_own
 }
 
 pub fn ogive(l: V2, r: V2, spring: f32, tip: V2) -> Vec<V2> {
@@ -34,6 +40,8 @@ pub fn ogive(l: V2, r: V2, spring: f32, tip: V2) -> Vec<V2> {
     loosen(out)
 }
 pub fn Pad.window_lines(mut k: Pad, foot: V2, wide: f32, high: f32, one: Stick, two: Stick) {
+    let was_own = k.own
+    k.own = LINES
     let w = wide * 0.5
     let top = foot.y - high
     let spring = top + wide * 0.86
@@ -50,9 +58,45 @@ pub fn Pad.window_lines(mut k: Pad, foot: V2, wide: f32, high: f32, one: Stick, 
         }
     }
     k.roundel(v2(foot.x, spring + w * 0.02), w * 0.36, 4, PI * 0.25, one, two)
+    k.own = was_own
 }
 
-pub fn Pad.vigil(mut k: Pad, at: Place, r: f32, iris: V3, glow_: V3, lashes: u64, wet: bool) {
+pub fn Pad.weep(mut k: Pad, o: V2, size: f32) {
+    if !k.live() { return }
+    let was_own = k.own
+    k.own = EYE
+    let u = k.flow(2.0, unit(k.seed))
+    let swell_ = step(0.0, 0.42, u)
+    let fall = max(u - 0.42, 0.0) / 0.36
+    if fall >= 1.0 { k.own = was_own; return }
+    let was = k.alone(k.seed)
+    k.slide(v2(0.0, size * (0.3 * swell_ + 17.0 * fall * fall)))
+    k.press(o.add(v2(0.0, -size * 0.7)), v2(0.0, 1.0), swell_ * (1.0 + 0.5 * step(0.0, 0.25, fall) * step(1.0, 0.5, fall)), mix(0.45, 1.0, swell_))
+    k.fade = step(1.0, 0.72, fall)
+    let home = k.at
+    k.at = put(o.x, o.y, size / 20.0, 0.0)
+    let one = k.area("0,-17! 6,-3 9,6 6,13 0,15 -6,13 -9,6 -6,-3")
+    k.claim(one[0])
+    k.scrub(one, chalk(bone(), 3.6).hard(1.0), Rub { turn: 1.2, gap: 0.44, rag: 0.2 })
+    k.line("-3,9 2,11 6,7 6.4,2", crayon(ultra(), 2.6).hard(1.0))
+    k.trace_ring(one[0], pen(soot(), 2.4))
+    k.at = home
+    k.free(2)
+    k.fade = 1.0
+    k.back_to(was)
+    k.own = was_own
+}
+pub fn Pad.awake(mut k: Pad, at: Place, r: f32, iris: V3, glow_: V3, lashes: u64, wet: bool) {
+    let o = k.at.of(at.o)
+    k.seed = hash2(o.x.to_u32() + 11, o.y.to_u32())
+    k.press(k.at.of(at.of(v2(0.0, r * 0.14))), at.y.mul(-1.0), k.wink(3, k.seed), 1.0)
+    let tear_at = k.vigil(at, r, iris, glow_, lashes, wet)
+    k.free(1)
+    if wet { k.weep(tear_at, r * k.at.then(at).x.len() * 0.40) }
+}
+pub fn Pad.vigil(mut k: Pad, at: Place, r: f32, iris: V3, glow_: V3, lashes: u64, wet: bool) -> V2 {
+    let was_own = k.own
+    k.own = EYE
     let home = k.at
     k.at = home.then(at)
     let s = k.at.x.len()
@@ -77,17 +121,21 @@ pub fn Pad.vigil(mut k: Pad, at: Place, r: f32, iris: V3, glow_: V3, lashes: u64
     k.scrub([ball_.clone()], chalk(bone(), fit(big * 0.16, 3.0, 9.0)).hard(1.0), Rub { turn: 0.4, gap: 0.5, rag: 0.3 })
     let ir = big * 0.40
     let ring: Vec<V2> = []
-    for q in circle(c, ir) { if inside([ball_.clone()], q) { ring.push(q) } }
+    for q in circle(c, ir) { if k.live() || inside([ball_.clone()], q) { ring.push(q) } }
     let disc: Vec<V2> = []
-    for q in blob(c, ir, ir, 0.0, 0.03, 9) { let q2 = q; if inside([ball_.clone()], q2) { disc.push(q2) } }
+    for q in blob(c, ir, ir, 0.0, 0.03, 9) { let q2 = q; if k.live() || inside([ball_.clone()], q2) { disc.push(q2) } }
+    let look = k.gaze_at(k.seed, k.watch.sub(c).norm())
+    k.clip(ball_)
+    k.slide(v2(look.x * big * 0.34, look.y * big * 0.17))
     if disc.len() > 8 {
         k.scrub([disc.clone()], crayon(iris, fit(ir * 0.22, 2.8, 8.0)).hard(1.0), Rub { turn: 1.1, gap: 0.5, rag: 0.2 })
         let spokes = umax((ir * 0.9).to_u64(), 12)
-        for i in 0..spokes { let a = f(i) / f(spokes) * TAU; let far = c.add(aim(a, ir * 0.94)); if inside([ball_.clone()], far) { k.tick(c.add(aim(a, ir * k.luck.span(0.46, 0.60))), far, if i % 2 == 0 { crayon(glow_, fit(ir * 0.06, 1.7, 3.2)).hard(1.0) } else { pen(soot(), fit(ir * 0.05, 1.5, 2.6)) }) } }
-        k.within([ball_.clone()], circle(c, ir), ink.wider(fit(big * 0.06, 2.2, 4.6)))
+        for i in 0..spokes { let a = f(i) / f(spokes) * TAU; let far = c.add(aim(a, ir * 0.94)); if k.live() || inside([ball_.clone()], far) { k.tick(c.add(aim(a, ir * k.luck.span(0.46, 0.60))), far, if i % 2 == 0 { crayon(glow_, fit(ir * 0.06, 1.7, 3.2)).hard(1.0) } else { pen(soot(), fit(ir * 0.05, 1.5, 2.6)) }) } }
+        if k.live() { k.trace(circle(c, ir), ink.wider(fit(big * 0.06, 2.2, 4.6))) } else { k.within([ball_.clone()], circle(c, ir), ink.wider(fit(big * 0.06, 2.2, 4.6))) }
     }
     k.scrub([blob(c, ir * 0.44, ir * 0.46, 0.0, 0.05, 5)], crayon(soot(), fit(ir * 0.2, 2.8, 7.0)).hard(1.0), Rub { turn: 0.6, gap: 0.44, rag: 0.2 })
     k.scrub([blob(c.add(v2(-ir * 0.24, -ir * 0.26)), ir * 0.14, ir * 0.11, 0.5, 0.1, 7)], chalk(bone(), fit(ir * 0.12, 2.0, 5.0)).hard(1.0), Rub { turn: 0.4, gap: 0.5, rag: 0.1 })
+    k.free(2)
     for i in 2..29 { if i % 2 == 0 { k.tick(up[i], up[i].go(u, -big * 0.10 * k.luck.span(0.7, 1.4)), pen(soot(), fit(big * 0.03, 1.5, 2.4))) } }
     k.sketch(up, ink.wider(fit(big * 0.12, 3.0, 8.0)))
     k.sketch(low, ink)
@@ -105,14 +153,16 @@ pub fn Pad.vigil(mut k: Pad, at: Place, r: f32, iris: V3, glow_: V3, lashes: u64
         k.scrub([one.clone()], crayon(soot(), 3.0).hard(1.0), Rub { turn: std.f32.atan2(way.y, way.x), gap: 0.5, rag: 0.2 })
         k.tick(o, o.go(way, long), crayon(soot(), fit(big * 0.045, 2.2, 4.4)).hard(1.0).flick(long * 0.5))
     }
+    let o = at_share(low, 0.42)
     if wet {
-        let o = at_share(low, 0.42)
         k.trace([o, o.go(u, -big * 0.20), o.go(u, -big * 0.40)], ink.wider(2.4))
         k.at = Place { x: v2(1.0, 0.0), y: v2(0.0, 1.0), o: V2 {} }
-        k.drop(o.go(u, -big * 0.62), big * 0.20, iris)
+        if !k.live() { k.drop(o.go(u, -big * 0.62), big * 0.20, iris) }
     }
     k.at = home2
     k.at = home
+    k.own = was_own
+    o.add(v2(0.0, big * 0.26))
 }
 
 pub fn Pad.briar(mut k: Pad, path: [V2], wide: f32, hue: V3) {

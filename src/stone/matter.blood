@@ -5,6 +5,7 @@ pub struct Pane { pub at: V3, pub u: V3, pub v: V3, pub w: f32, pub h: f32, pub 
 pub const SOFT: u32 = 0
 pub const LANCET: u32 = 1
 pub const DISC: u32 = 2
+pub const SPARK: u32 = 3
 
 pub fn pane(at: V3, w: f32, h: f32, lean: f32, c: V3, kind: u32) -> Pane {
     let z = at.norm()
@@ -16,7 +17,7 @@ pub fn pane(at: V3, w: f32, h: f32, lean: f32, c: V3, kind: u32) -> Pane {
 
 fn Pane.shape(q: Pane, x: f32, y: f32) -> f32 {
     if abs(x) >= 1.0 || abs(y) >= 1.0 { return 0.0 }
-    if q.kind == SOFT { return step(1.0, 0.72, abs(x)) * step(1.0, 0.80, abs(y)) * (0.84 - 0.16 * y) }
+    if q.kind == SOFT || q.kind == SPARK { return step(1.0, 0.72, abs(x)) * step(1.0, 0.80, abs(y)) * (0.84 - 0.16 * y) }
     if q.kind == DISC { return step(1.0, 0.90, sqrt(x * x + y * y)) }
     let k = q.h / q.w
     let yy = y * k
@@ -156,6 +157,7 @@ fn Block.follow(b: Block, hall: Hall, o0: V3, i: u64, turn: V2, mut d: Dice, sma
             let far = hall.dim(dir)
             if free || odds > 0.0 {
                 for q in hall.panes {
+                    if q.kind == SPARK && (!free || turns > 1) { continue }
                     let g = q.glare(dir)
                     if g.x + g.y + g.z <= 0.0 { continue }
                     far = far.go(g, if free { 1.0 } else { odds / (odds + q.odds(dir) * asked) })
@@ -192,19 +194,27 @@ fn Block.follow(b: Block, hall: Hall, o0: V3, i: u64, turn: V2, mut d: Dice, sma
         n = s.n
         let nv = -n.dot(dir)
         if nv < 0.02 { n = n.go(dir, -(0.021 - nv)).norm(); nv = max(-n.dot(dir), 0.02) }
-        if leg == 0 { met = Grain { p, n, a: 1.0, stuff, e: s.c, nook: if stuff == CRYSTAL || stuff == SLIVER { 1.0 } else { 0.0 }, ..met } }
+        if leg == 0 { met = Grain { p, n, a: 1.0, stuff, e: s.c, ..met } }
         let pick = if turns == 0 { own_share(turn.x + f(i) * 0.6180340) } else { d.roll() }
         if s.glow.x + s.glow.y + s.glow.z > 0.0 { sum = sum.add(left.per(s.glow)); if s.c.x <= 0.0 { break } }
+        if is_black(stuff) && turns == 0 { sum = sum.add(left.per(aurora(p.mul(1.0 / small), n, dir))).add(left.mul(settled(p.mul(1.0 / small), n))) }
+        if stuff == CRYSTAL && turns == 0 { sum = sum.add(left.per(edge_light(p.mul(1.0 / small), n, wear))) }
         if clear {
             let eta = if leaving { s.bend } else { 1.0 / s.bend }
             let back = mirrored(nv, eta)
-            let chance = if back >= 1.0 { 1.0 } else if turns == 0 { 0.25 } else { min(max(back, 0.05), 0.95) }
+            let chance = if back >= 1.0 || stuff == GLASS { 1.0 } else if turns == 0 { if stuff == CALM { 0.6 } else { 0.25 } } else { min(max(back, 0.05), 0.95) }
             if pick < chance {
                 left = left.mul(back / chance)
                 dir = thrown(dir, n, g)
                 o = p.go(g, e)
+                if stuff == CALM && turns == 0 {
+                    let far = hall.dim(dir)
+                    for q in hall.panes { far = far.add(q.glare(dir)) }
+                    sum = sum.add(left.per(far))
+                    break
+                }
             } else {
-                left = left.mul((1.0 - back) / (1.0 - chance))
+                left = left.mul((1.0 - back) / (1.0 - chance) * (if stuff == CRYSTAL && turns == 0 { facet_light(n, wear.chip) } else { 1.0 }))
                 let k = sqrt(1.0 - eta * eta * (1.0 - nv * nv))
                 let r = dir.mul(eta).go(n, eta * nv - k).norm()
                 dir = if r.dot(g) < -0.002 { r } else { dir }
@@ -253,6 +263,7 @@ fn Block.follow(b: Block, hall: Hall, o0: V3, i: u64, turn: V2, mut d: Dice, sma
         }
         for j in from..to_ {
             let q = hall.panes[j]
+            if q.kind == SPARK { continue }
             let r1 = if turns == 0 { own_share(turn.x + f(i) * 0.7548777 + f(j) * 0.37) } else { d.roll() }
             let r2 = if turns == 0 { own_share(turn.y + f(i) * 0.5698403 + f(j) * 0.61) } else { d.roll() }
             let x = r1 * 2.0 - 1.0

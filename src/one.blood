@@ -25,6 +25,18 @@ fn Pad.before_her(mut k: Pad) {
     k.taper(v2(1104.0, 1608.0), 32.0, 150.0, bone(), umber())
 }
 
+fn Pad.moons_go_over(mut k: Pad, c: V2, far: f32) {
+    let was = k.luck.s
+    for i in 0..9 {
+        let u = k.flow(1.0, 0.0) + f(i) - 4.5
+        let a = -PI * 0.5 + u * 0.232
+        let full = std.f32.exp(-u * u * 0.9)
+        k.luck = dice(6100)
+        k.black_moon(c.add(aim(a, far)), mix(24.0, 32.0, full), if u < 0.0 { PI } else { 0.0 }, mix(0.06, 1.0, step(3.6, 0.0, abs(u))), old_gold().lerp(bone(), full))
+    }
+    k.luck = Dice { s: was }
+}
+
 pub fn the_girl(move cut: Cut) -> Pad {
     let k = Pad.new(41)
     k.cut = move cut
@@ -49,6 +61,7 @@ pub fn the_girl(move cut: Cut) -> Pad {
     k.night_wing(flipped(high, middle), flipped(high_tips, middle), -1.0, 26.0, high_eyes)
     k.depth = 34.0
     let c = v2(middle, 470.0)
+    k.wheel = TAU * k.flow(1.0, 0.0)
     k.great_rose(c, 268.0, 16, PI * 0.5, [crimson(), old_gold(), oxblood(), ultra(), vermilion(), old_gold(), crimson(), deep_teal(), oxblood()], [])
     k.depth = 36.0
     let rays: u64 = 48
@@ -58,19 +71,21 @@ pub fn the_girl(move cut: Cut) -> Pad {
         let v = u.side()
         let o = c.go(u, 280.0)
         let long: f32 = if i % 2 == 0 { 92.0 } else { 52.0 }
+        k.press(o, u, 1.0 + 0.34 * k.beat(3.0, -f(i) / f(rays) * 6.0), 1.0)
         let one = curve([Knot { p: o.go(v, -7.4), hard: true }, Knot { p: o.go(u, long * k.luck.span(0.94, 1.08)), hard: true }, Knot { p: o.go(v, 7.4), hard: true }], true)
         k.claim(one)
         let hue = if i % 2 == 0 { soot() } else if i % 4 == 1 { old_gold() } else { crimson() }
         k.scrub([one.clone()], crayon(hue, 4.4).hard(1.0), Rub { turn: a + 0.2, gap: 0.52, rag: 0.3 })
         k.trace_ring(one, crayon(soot(), 2.8).hard(1.0))
+        k.free(1)
     }
     k.depth = 38.0
-    for i in 0..7 {
+    if k.live() { k.moons_go_over(v2(middle, 540.0), 486.0) } else { for i in 0..7 {
         let a = -PI * 0.5 + (f(i) - 3.0) * 0.232
         let o = v2(middle, 540.0).add(aim(a, 486.0))
         let lit: [f32; 7] = [0.12, 0.34, 0.62, 1.0, 0.62, 0.34, 0.12]
         k.black_moon(o, if i == 3 { 32.0 } else { 24.0 }, if i < 3 { PI } else { 0.0 }, lit[i], if i == 3 { bone() } else { old_gold() })
-    }
+    } }
     k.depth = 60.0
     let red_ = crayon(crimson(), 2.7).hard(0.9)
     let blue_ = crayon(ultra(), 2.5).hard(0.85)

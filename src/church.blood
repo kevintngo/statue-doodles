@@ -150,6 +150,8 @@ fn Pad.pier(mut k: Pad, t: Pier, glass: [V3]) {
 }
 
 pub fn Pad.great_rose(mut k: Pad, c: V2, r: f32, petals: u64, turn: f32, glass: [V3], gone: [u64]) {
+    let was_own = k.own
+    k.own = GLASSY
     let home = k.at
     k.at = Place {}
     let all = circle(c, r)
@@ -157,6 +159,7 @@ pub fn Pad.great_rose(mut k: Pad, c: V2, r: f32, petals: u64, turn: f32, glass: 
     let n = petals
     let kinds: [u32; 6] = [LATTICE, SCALES, PLAIN, STRIPES, DOTS, WAVES]
     let lead = crayon(soot(), fit(r * 0.026, 2.0, 4.0)).hard(1.0)
+    k.twist(c, k.wheel)
     for i in 0..n * 2 {
         let a = turn + (f(i) + 0.5) / f(n * 2) * TAU
         let o = loose(c.add(aim(a, r * 0.885)))
@@ -164,6 +167,8 @@ pub fn Pad.great_rose(mut k: Pad, c: V2, r: f32, petals: u64, turn: f32, glass: 
         k.scrub([one.clone()], crayon(glass[(i * 2 + 1) % glass.len()], fit(r * 0.03, 3.0, 5.0)).hard(1.0), Rub { turn: a, gap: 0.5, rag: 0.2 })
         k.trace_ring(one, lead)
     }
+    k.free(1)
+    k.twist(c, -k.wheel)
     let w = r * 0.60 * PI / f(n) * 0.80
     for i in 0..n {
         let a = turn + f(i) / f(n) * TAU
@@ -185,15 +190,19 @@ pub fn Pad.great_rose(mut k: Pad, c: V2, r: f32, petals: u64, turn: f32, glass: 
         k.scrub([blob(q, r * 0.034, r * 0.034, 0.0, 0.05, k.luck.seed())], crayon(glass[(i + 2) % glass.len()], fit(r * 0.02, 2.8, 4.4)).hard(1.0), Rub { turn: 0.6, gap: 0.5, rag: 0.1 })
         k.trace_ring(blob(q, r * 0.040, r * 0.040, 0.0, 0.05, k.luck.seed()), lead)
     }
+    k.free(1)
+    k.twist(c, k.wheel)
     let mid = foil(c, r * 0.25, 8, turn)
     k.scrub([mid.clone()], crayon(glass[0], fit(r * 0.04, 3.2, 6.0)).hard(1.0), Rub { turn: 0.8, gap: 0.5, rag: 0.3 })
     k.sketch_ring(mid, lead)
     let eye_ = foil(c, r * 0.13, 4, turn + 0.78)
     k.scrub([eye_.clone()], crayon(glass[1], fit(r * 0.03, 3.0, 5.0)).hard(1.0), Rub { turn: 0.2, gap: 0.5, rag: 0.2 })
     k.trace_ring(eye_, lead)
+    k.free(1)
     for q in [0.285f32, 0.80, 0.975] { k.trace_ring(circle(c, r * q), blade(fit(r * 0.012, 1.7, 2.8)).hard(0.92)) }
     k.sketch_ring(all, crayon(soot(), fit(r * 0.034, 3.4, 6.0)).hard(1.0))
     k.at = home
+    k.own = was_own
 }
 
 fn Pad.leap_over(mut k: Pad, a: V2, b: V2, wide: f32) {
@@ -222,6 +231,8 @@ fn Pad.aisle(mut k: Pad, x0: f32, x1: f32, high: f32, count: u64, glass: [V3]) {
 }
 
 pub fn Pad.cathedral(mut k: Pad, at: Place) {
+    let was_own = k.own
+    k.own = SPIRE
     let home = k.at
     k.at = home.then(at)
     let d = k.depth
@@ -277,6 +288,7 @@ pub fn Pad.cathedral(mut k: Pad, at: Place) {
     k.aisle(634.0, 720.0, 50.0, 3, glass)
     k.aisle(-520.0, -474.0, 110.0, 2, glass)
     k.at = home
+    k.own = was_own
 }
 
 fn needle(at: Place, x: f32, y: f32, w: f32, r: f32, crook: f32) -> Vec<V2> {

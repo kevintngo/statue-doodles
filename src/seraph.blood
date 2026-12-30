@@ -1,7 +1,7 @@
 namespace doodle
 
 @derive(Copy)
-pub struct Feather { pub a: V2, pub b: V2, pub wide: f32, pub bow: f32, pub style: u64, pub hue: V3, pub dark: V3, pub light: V3, pub depth: f32 }
+pub struct Feather { pub a: V2, pub b: V2, pub wide: f32, pub bow: f32, pub style: u64, pub hue: V3, pub dark: V3, pub light: V3, pub depth: f32, pub sway: f32 = 0.0 }
 fn Feather.mid(q: Feather) -> Vec<V2> {
     let way = q.b.sub(q.a)
     let side = way.side()
@@ -21,9 +21,12 @@ fn Feather.edges(q: Feather, mid: [V2]) -> (Vec<V2>, Vec<V2>) {
 fn across(mid: [V2], edge: [V2], t: f32, u: f32) -> V2 { at_share(mid, t).lerp(at_share(edge, t), u) }
 
 fn Pad.night_feather(mut k: Pad, q: Feather) {
+    let was_own = k.own
+    k.own = WING
     let home = k.at
     k.at = Place {}
     k.depth = q.depth
+    k.lean(q.a, q.b, q.sway)
     let mid = q.mid()
     let (left, right) = q.edges(mid)
     let way = q.b.sub(q.a)
@@ -62,7 +65,9 @@ fn Pad.night_feather(mut k: Pad, q: Feather) {
     k.trace(piece(mid, 0.0, 0.95), on(soot(), bone(), line * 1.25))
     k.sketch(left, crayon(soot(), line * 1.4).hard(1.0))
     k.sketch(right, crayon(soot(), line * 1.4).hard(1.0))
+    k.free(1)
     k.at = home
+    k.own = was_own
 }
 
 @derive(Copy)
@@ -72,13 +77,19 @@ pub fn Pad.night_wing(mut k: Pad, arm: [V2], tips: [V2], m: f32, depth: f32, gaz
     let irises: [(V3, V3); 4] = [(crimson(), old_gold()), (old_gold(), oxblood()), (ultra(), bone()), (deep_teal(), lemon())]
     let spots: Vec<V2> = []
     k.at = Place {}
+    let beat_ = if depth > 23.0 { k.beat(2.0, 0.0) } else { k.beat(2.0, -0.16) }
+    k.lean(arm[0], at_share(tips, if depth > 23.0 { 0.72 } else { 0.46 }), m * beat_ * (if depth > 23.0 { 0.060 } else { -0.070 }))
     k.depth = depth - 4.0
     for q in gazes {
         let o = at_share(arm, q.t).lerp(at_share(tips, power(q.t, 0.92)), q.far)
         spots.push(o)
         let h = irises[q.hue]
+        k.seed = hash2(q.hue.to_u32() + 5, (q.t * 900.0 + q.far * 70.0 + depth).to_u32())
+        k.press(o.add(v2(0.0, q.r * 0.14)), v2(0.0, -1.0).turn(m * q.turn), k.wink(3, k.seed), 1.0)
         k.claim(blob(o, q.r * 1.12, q.r * 0.62, m * q.turn, 0.02, 3))
-        k.vigil(put(o.x, o.y, 1.0, m * q.turn), q.r, h.0, h.1, 0, q.wet)
+        let tear_at = k.vigil(put(o.x, o.y, 1.0, m * q.turn), q.r, h.0, h.1, 0, q.wet)
+        k.free(1)
+        if q.wet { k.weep(tear_at, q.r * 0.40) }
     }
     let all: Vec<Feather> = []
     let rows: [(u64, f32, f32, f32); 4] = [(15, 1.0, 1.16, 0.07), (13, 0.68, 1.12, 0.07), (13, 0.44, 1.06, 0.04), (16, 0.22, 1.02, 0.02)]
@@ -96,11 +107,18 @@ pub fn Pad.night_wing(mut k: Pad, arm: [V2], tips: [V2], m: f32, depth: f32, gaz
             let wide = mix(length_of(arm) * (1.0 - from), round * share, 0.54) / f(n) * fat
             let style: u64 = if r == 0 { [0u64, 0, 3, 0, 2, 0, 0, 4][(i * 3 + 1) % 8] } else if r == 1 { [1u64, 0, 2, 0, 1, 4][(i * 5) % 6] } else if r == 2 { [0u64, 2, 1, 3, 0][(i * 3) % 5] } else { [1u64, 4, 1, 2][i % 4] }
             let light = if style == 1 { old_gold() } else if style == 2 { crimson() } else if style == 4 { if i % 2 == 0 { old_gold() } else { bone() } } else { bone() }
-            all.push(Feather { a, b, wide, bow: m * (0.045 + 0.05 * t) * (if r == 0 { 1.0 } else { 0.6 }), style, hue: under[(at * 5 + r) % 6], dark: soot(), light, depth: depth - f(r) * 0.6 - f(i) * 0.012 })
+            all.push(Feather { a, b, wide, bow: m * (0.045 + 0.05 * t) * (if r == 0 { 1.0 } else { 0.6 }), style, hue: under[(at * 5 + r) % 6], dark: soot(), light, depth: depth - f(r) * 0.6 - f(i) * 0.012, sway: m * (0.066 - 0.010 * f(r)) * k.beat(2.0, 0.9 * f(i) / f(n) - 0.10 * f(r)) })
             at += 1
         }
     }
-    for q in all { let mid = q.mid(); let (l, r) = q.edges(mid); k.reserve(grown(strip(l, r), 1.9), q.depth); k.reserve(strip(l, r), q.depth) }
+    for q in all {
+        let mid = q.mid()
+        let (l, r) = q.edges(mid)
+        k.lean(q.a, q.b, q.sway)
+        k.reserve(grown(strip(l, r), 1.9), q.depth)
+        k.reserve(strip(l, r), q.depth)
+        k.free(1)
+    }
     for q in all { k.night_feather(q) }
     k.depth = depth - 3.0
     let (up, down) = sides(arm, { t => mix(16.0, 8.0, t) })
@@ -121,10 +139,13 @@ pub fn Pad.night_wing(mut k: Pad, arm: [V2], tips: [V2], m: f32, depth: f32, gaz
             k.tick(o.add(u), o.add(w), blade(fit(q.r * 0.055, 1.6, 2.8)).hard(0.95))
         }
     }
+    k.free(1)
     k.depth = depth
 }
 
 pub fn Pad.black_moon(mut k: Pad, c: V2, r: f32, turn: f32, lit: f32, hue: V3) {
+    let was_own = k.own
+    k.own = PHASE
     let home = k.at
     k.at = Place {}
     let u = aim(turn, 1.0)
@@ -143,4 +164,5 @@ pub fn Pad.black_moon(mut k: Pad, c: V2, r: f32, turn: f32, lit: f32, hue: V3) {
     }
     k.trace_ring(circle(c, r * 1.24), crayon(old_gold(), 2.6).hard(1.0))
     k.at = home
+    k.own = was_own
 }

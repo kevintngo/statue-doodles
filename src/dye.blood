@@ -1,0 +1,110 @@
+namespace doodle
+
+pub const WING: u32 = 1
+pub const EYE: u32 = 2
+pub const GLASSY: u32 = 3
+pub const WAX: u32 = 4
+pub const PHASE: u32 = 5
+pub const BLOOM: u32 = 6
+pub const BEAST: u32 = 7
+pub const FRUIT: u32 = 8
+pub const DISC_: u32 = 9
+pub const BIRD: u32 = 10
+pub const STEEL: u32 = 11
+pub const SNAKE: u32 = 12
+pub const BOUGH: u32 = 13
+pub const SPIRE: u32 = 14
+pub const LINES: u32 = 15
+pub const LAMP_: u32 = 16
+pub const KNOT: u32 = 17
+pub const LEAF: u32 = 18
+pub const STALK: u32 = 19
+pub const WATER: u32 = 20
+pub const GRASS: u32 = 21
+pub const PETAL: u32 = 38
+
+@derive(Copy)
+struct Dye { own: u32, from: V3, to: V3 }
+
+struct Palette { paper: V3, dyes: Vec<Dye> }
+
+const PIGMENTS: u64 = 15
+fn pigments() -> [V3; 15] { [soot(), oxblood(), crimson(), vermilion(), blush(), midnight(), ultra(), lilac(), fir(), deep_teal(), ochre(), old_gold(), lemon(), umber(), bone()] }
+
+@derive(Copy)
+struct Rgb { r: f32, g: f32, b: f32 }
+fn rgb(r: f32, g: f32, b: f32) -> Rgb { Rgb { r, g, b } }
+
+fn Palette.whole(mut q: Palette, own: u32, all: [Rgb; 15]) {
+    let from = pigments()
+    for i in 0..PIGMENTS { q.dyes.push(Dye { own, from: from[i], to: paint(all[i].r, all[i].g, all[i].b) }) }
+}
+fn Palette.some(mut q: Palette, own: u32, from: V3, to: Rgb) { q.dyes.push(Dye { own, from, to: paint(to.r, to.g, to.b) }) }
+
+fn screened(c: V3) -> V3 { v3(to_screen(c.x), to_screen(c.y), to_screen(c.z)) }
+
+fn Palette.mixed(q: Palette, c: V3, own: u32) -> V3 {
+    let here: u32 = 0
+    for d in q.dyes { if d.own == own { here = own } else if d.own == own % 32 && here == 0 { here = d.own } }
+    let at = screened(c)
+    let sum = V3 {}
+    let all: f32 = 0.0
+    for d in q.dyes {
+        if d.own != here { continue }
+        let far = screened(d.from).sub(at)
+        let w = 1.0 / power(far.dot(far) + 0.00002, 2.4)
+        sum = sum.add(screened(d.to).mul(w))
+        all += w
+    }
+    if all <= 0.0 { return c }
+    let s = sum.mul(1.0 / all)
+    v3(from_screen(s.x), from_screen(s.y), from_screen(s.z))
+}
+
+pub fn Pad.dye(mut k: Pad, n: u64) {
+    let q = palette_of(n)
+    k.paper = q.paper
+    if n > 9 { k.shade = 0.30 }
+    for m in mut k.marks {
+        if m.kind == PASTE || m.kind == FIX || m.kind == BLADE || m.kind == PIN { continue }
+        m.color = q.mixed(m.color, m.own)
+    }
+}
+
+fn palette_of(n: u64) -> Palette {
+    let q = Palette { paper: cream(), dyes: [] }
+    if n == 3 {
+        q.whole(LEAF, [rgb(26.0, 48.0, 38.0), rgb(92.0, 116.0, 52.0), rgb(168.0, 172.0, 72.0), rgb(196.0, 190.0, 96.0), rgb(226.0, 222.0, 170.0), rgb(34.0, 84.0, 62.0), rgb(62.0, 122.0, 84.0), rgb(150.0, 176.0, 130.0), rgb(44.0, 92.0, 58.0), rgb(48.0, 112.0, 98.0), rgb(206.0, 184.0, 80.0), rgb(188.0, 176.0, 64.0), rgb(228.0, 216.0, 130.0), rgb(92.0, 92.0, 48.0), rgb(236.0, 238.0, 214.0)])
+        q.whole(BOUGH, [rgb(24.0, 26.0, 26.0), rgb(92.0, 42.0, 30.0), rgb(168.0, 52.0, 40.0), rgb(206.0, 84.0, 46.0), rgb(196.0, 190.0, 150.0), rgb(24.0, 52.0, 44.0), rgb(72.0, 124.0, 70.0), rgb(140.0, 164.0, 110.0), rgb(40.0, 88.0, 56.0), rgb(46.0, 104.0, 86.0), rgb(170.0, 164.0, 70.0), rgb(176.0, 166.0, 62.0), rgb(214.0, 204.0, 120.0), rgb(74.0, 62.0, 38.0), rgb(228.0, 232.0, 200.0)])
+        q.whole(BEAST, [rgb(25.0, 24.0, 28.0), rgb(110.0, 24.0, 32.0), rgb(186.0, 28.0, 44.0), rgb(226.0, 72.0, 44.0), rgb(222.0, 150.0, 140.0), rgb(22.0, 50.0, 50.0), rgb(44.0, 116.0, 96.0), rgb(140.0, 168.0, 140.0), rgb(40.0, 88.0, 56.0), rgb(96.0, 142.0, 74.0), rgb(196.0, 150.0, 60.0), rgb(206.0, 160.0, 66.0), rgb(240.0, 214.0, 104.0), rgb(92.0, 64.0, 42.0), rgb(240.0, 236.0, 218.0)])
+        q.whole(WING, [rgb(25.0, 24.0, 28.0), rgb(96.0, 40.0, 34.0), rgb(186.0, 28.0, 44.0), rgb(226.0, 72.0, 44.0), rgb(222.0, 150.0, 140.0), rgb(22.0, 50.0, 50.0), rgb(44.0, 116.0, 92.0), rgb(140.0, 168.0, 140.0), rgb(40.0, 88.0, 56.0), rgb(104.0, 146.0, 72.0), rgb(196.0, 160.0, 60.0), rgb(200.0, 170.0, 70.0), rgb(236.0, 218.0, 112.0), rgb(84.0, 72.0, 42.0), rgb(240.0, 238.0, 218.0)])
+        q.some(STALK, soot(), rgb(40.0, 82.0, 54.0))
+        q.some(GRASS, soot(), rgb(34.0, 74.0, 50.0))
+        q.some(GRASS, midnight(), rgb(110.0, 134.0, 56.0))
+        q.some(GRASS, fir(), rgb(66.0, 112.0, 66.0))
+        q.some(WATER, midnight(), rgb(34.0, 84.0, 70.0))
+        q.some(WATER, ultra(), rgb(70.0, 132.0, 108.0))
+        q.some(WATER, deep_teal(), rgb(118.0, 142.0, 66.0))
+    }
+    if n == 10 {
+        q.paper = paint(170.0, 167.0, 164.0)
+        q.whole(0, [rgb(28.0, 27.0, 30.0), rgb(116.0, 16.0, 30.0), rgb(190.0, 24.0, 38.0), rgb(206.0, 44.0, 44.0), rgb(236.0, 214.0, 206.0), rgb(54.0, 56.0, 66.0), rgb(86.0, 90.0, 104.0), rgb(206.0, 206.0, 214.0), rgb(60.0, 68.0, 66.0), rgb(72.0, 84.0, 90.0), rgb(226.0, 220.0, 206.0), rgb(224.0, 218.0, 204.0), rgb(244.0, 240.0, 226.0), rgb(58.0, 50.0, 50.0), rgb(250.0, 248.0, 242.0)])
+        q.some(PETAL, soot(), rgb(242.0, 238.0, 228.0))
+        q.some(BLOOM, paint(150.0, 22.0, 38.0), rgb(186.0, 182.0, 178.0))
+        q.some(BLOOM, oxblood(), rgb(172.0, 168.0, 166.0))
+        q.some(BLOOM, crimson(), rgb(252.0, 250.0, 244.0))
+        q.some(BLOOM, vermilion(), rgb(252.0, 250.0, 244.0))
+        q.some(BLOOM, midnight(), rgb(150.0, 148.0, 152.0))
+        q.some(BLOOM, lilac(), rgb(252.0, 250.0, 244.0))
+        q.some(BLOOM, soot(), rgb(28.0, 27.0, 30.0))
+        q.some(BLOOM, ultra(), rgb(70.0, 74.0, 84.0))
+        q.some(BLOOM, bone(), rgb(250.0, 248.0, 242.0))
+        q.some(BLOOM, fir(), rgb(60.0, 68.0, 66.0))
+        q.some(BLOOM, old_gold(), rgb(196.0, 192.0, 186.0))
+    }
+    if n == 11 {
+        q.paper = paint(34.0, 104.0, 112.0)
+        q.whole(0, [rgb(8.0, 26.0, 38.0), rgb(186.0, 62.0, 52.0), rgb(242.0, 108.0, 74.0), rgb(250.0, 150.0, 88.0), rgb(252.0, 212.0, 180.0), rgb(12.0, 44.0, 66.0), rgb(136.0, 212.0, 208.0), rgb(190.0, 224.0, 224.0), rgb(16.0, 72.0, 66.0), rgb(20.0, 84.0, 98.0), rgb(246.0, 200.0, 96.0), rgb(244.0, 196.0, 90.0), rgb(252.0, 234.0, 154.0), rgb(120.0, 78.0, 58.0), rgb(242.0, 244.0, 228.0)])
+    }
+    q
+}

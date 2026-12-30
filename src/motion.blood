@@ -1,0 +1,294 @@
+namespace doodle
+
+pub const DRAWINGS: u64 = 150
+const HOLD: u64 = 3
+const SHEETS: u64 = 5
+const WOBBLE: f32 = 1.5
+
+const SLIDE: u32 = 0
+const TWIST: u32 = 1
+const LEAN: u32 = 2
+const PRESS: u32 = 3
+const RIPPLE: u32 = 4
+const FOLLOW: u32 = 5
+const ROLL: u32 = 6
+const CLIP: u32 = 7
+const TOW: u32 = 8
+const HINGE: u32 = 9
+const MORPH: u32 = 10
+const STRUM: u32 = 11
+const AWAY: f32 = -90000.0
+
+pub struct Find { list: Vec<(V2, f32)>, count: u64, luck: u32 }
+
+pub struct Reel { pub live: bool = false, pub t: f32 = 0.0, pub sheet: u32 = 0, pub finds: Vec<Find>, pub asked: u64 = 0, pub stone: Vec<f32> }
+pub fn Reel.still() -> Reel { Reel { finds: [], stone: [] } }
+
+pub fn Cut.wind(mut c: Cut, drawing_: u64) {
+    c.reel.live = true
+    c.reel.t = f(drawing_) / f(DRAWINGS)
+    c.reel.sheet = ((drawing_ / HOLD) % SHEETS).to_u32()
+    c.reel.asked = 0
+}
+
+@derive(Copy)
+pub struct Motion { kind: u32, o: V2 = V2 {}, way: V2 = V2 { x: 1.0 }, a: f32 = 0.0, b: f32 = 1.0, long: f32 = 1.0, phase: f32 = 0.0, from: u64 = 0, count: u64 = 0 }
+
+@inline pub fn Pad.live(k: Pad) -> bool { k.cut.reel.live }
+
+fn Pad.carry(mut k: Pad, m: Motion) { if k.live() { k.moves.push(m) } }
+pub fn Pad.free(mut k: Pad, count: u64) { if k.live() { k.moves.truncate(k.moves.len() - count) } }
+pub fn Pad.slide(mut k: Pad, by: V2) { k.carry(Motion { kind: SLIDE, way: by }) }
+pub fn Pad.twist(mut k: Pad, o: V2, a: f32) { k.carry(Motion { kind: TWIST, o, a }) }
+pub fn Pad.lean(mut k: Pad, root: V2, tip: V2, a: f32) { let way = tip.sub(root); k.carry(Motion { kind: LEAN, o: root, way: way.norm(), long: max(way.len(), 1.0), a }) }
+pub fn Pad.press(mut k: Pad, o: V2, way: V2, along: f32, across: f32) { k.carry(Motion { kind: PRESS, o, way: way.norm(), a: along, b: across }) }
+pub fn Pad.ripple(mut k: Pad, root: V2, tip: V2, high: f32, wave: f32, phase: f32) { let way = tip.sub(root); k.carry(Motion { kind: RIPPLE, o: root, way: way.norm(), long: max(way.len(), 1.0), a: high, b: wave, phase }) }
+pub fn Pad.gape(mut k: Pad, corner: V2, tip: V2, a: f32, side: f32) { let way = tip.sub(corner); k.carry(Motion { kind: HINGE, o: corner, way: way.norm(), long: max(way.len(), 1.0), a, b: side }) }
+pub fn Pad.tow(mut k: Pad, root: V2, tip: V2, by: V2) { let way = tip.sub(root); k.carry(Motion { kind: TOW, o: root, way: way.norm(), long: max(way.len(), 1.0), a: by.x, b: by.y }) }
+pub fn Pad.roll(mut k: Pad, way: V2, high: f32, wave: f32, phase: f32) { k.carry(Motion { kind: ROLL, way: way.norm(), a: high, b: wave, phase }) }
+pub fn Pad.follow(mut k: Pad, rest: [V2], now: [V2]) {
+    if !k.live() { return }
+    let from = k.curves.len()
+    for q in rest { k.curves.push(q) }
+    for q in now { k.curves.push(q) }
+    k.lane_from = 0
+    k.lane_to = rest.len()
+    k.moves.push(Motion { kind: FOLLOW, from, count: rest.len() })
+}
+pub fn Pad.follow_breathing(mut k: Pad, rest: [V2], now: [V2], swell_: f32, waves: f32, phase: f32) {
+    if !k.live() { return }
+    k.follow(rest, now)
+    let i = k.moves.len() - 1
+    k.moves[i].a = swell_
+    k.moves[i].b = waves
+    k.moves[i].phase = phase
+}
+pub fn Pad.morph(mut k: Pad, rest: [V2], now: [V2]) {
+    if !k.live() { return }
+    k.follow(rest, now)
+    let i = k.moves.len() - 1
+    k.moves[i].kind = MORPH
+}
+pub fn Pad.strum(mut k: Pad, root: V2, tip: V2, high: f32, waves: f32, phase: f32) { let way = tip.sub(root); k.carry(Motion { kind: STRUM, o: root, way: way.norm(), long: max(way.len(), 1.0), a: high, b: waves, phase }) }
+pub fn Pad.on_lane(mut k: Pad, from: f32, to: f32, gap: f32) {
+    if !k.live() { return }
+    k.lane_from = max(from / gap - 8.0, 0.0).to_u64()
+    k.lane_to = max(to / gap + 9.0, 9.0).to_u64()
+}
+pub fn Pad.clip(mut k: Pad, shape: [V2]) {
+    if !k.live() { return }
+    let from = k.curves.len()
+    for q in shape { k.curves.push(q) }
+    k.moves.push(Motion { kind: CLIP, from, count: shape.len() })
+}
+fn Pad.within_clip(k: Pad, m: Motion, p: V2) -> bool {
+    let odd = false
+    for i in 0..m.count {
+        let a = k.curves[m.from + i]
+        let b = k.curves[m.from + (i + 1) % m.count]
+        if (a.y <= p.y) != (b.y <= p.y) && p.x < a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y) { odd = !odd }
+    }
+    odd
+}
+pub fn Pad.unfollow(mut k: Pad) {
+    if !k.live() { return }
+    let m = k.moves[k.moves.len() - 1]
+    k.curves.truncate(m.from)
+    k.moves.truncate(k.moves.len() - 1)
+}
+
+pub fn Pad.lost(k: Pad, p: V2) -> bool { p.x <= AWAY }
+pub fn Pad.bent(k: Pad, p: V2, clips: bool) -> V2 {
+    let q = p
+    let i = k.moves.len()
+    while i > 0 {
+        i -= 1
+        let m = k.moves[i]
+        if m.kind == CLIP {
+            if clips && !k.within_clip(m, q) { return v2(AWAY, AWAY) }
+            continue
+        }
+        q = k.moved(m, q)
+    }
+    let n = 7001 + k.cut.reel.sheet * 17
+    q.add(v2(noise2(q.x * 0.021, q.y * 0.021, n), noise2(q.x * 0.021, q.y * 0.021, n + 5)).mul(WOBBLE))
+}
+
+pub fn Pad.carried(k: Pad, p: V2) -> V2 {
+    let q = p
+    let i = k.moves.len()
+    while i > 0 { i -= 1; if k.moves[i].kind != CLIP { q = k.moved(k.moves[i], q) } }
+    q
+}
+fn Pad.moved(k: Pad, m: Motion, p: V2) -> V2 {
+    if m.kind == SLIDE { return p.add(m.way) }
+    let d = p.sub(m.o)
+    if m.kind == TWIST { return m.o.add(d.turn(m.a)) }
+    if m.kind == LEAN { return m.o.add(d.turn(m.a * min(max(d.dot(m.way) / m.long, 0.0), 1.5))) }
+    if m.kind == PRESS { return m.o.go(m.way, d.dot(m.way) * m.a).go(m.way.side(), d.dot(m.way.side()) * m.b) }
+    if m.kind == RIPPLE {
+        let u = max(d.dot(m.way), 0.0)
+        return p.go(m.way.side(), m.a * step(0.0, 1.0, u / m.long) * sin(TAU * (u / m.b - m.phase)))
+    }
+    if m.kind == TOW { return p.add(v2(m.a, m.b).mul(step(0.0, 1.0, d.dot(m.way) / m.long))) }
+    if m.kind == HINGE { return m.o.add(d.turn(m.a * step(-0.22, 0.30, m.b * d.dot(m.way.side()) / max(d.len(), 1.0)) * step(0.0, 0.45, d.dot(m.way) / m.long))) }
+    if m.kind == STRUM {
+        let u = sat(d.dot(m.way) / m.long)
+        return p.go(m.way.side(), m.a * sin(PI * u) * sin(TAU * (u * m.b - m.phase)))
+    }
+    if m.kind == MORPH {
+        let by = V2 {}
+        let all: f32 = 0.0
+        for i in 0..m.count {
+            let e = p.sub(k.curves[m.from + i])
+            let far = e.dot(e) + 50.0
+            let w = 1.0e6 / (far * far)
+            by = by.go(k.curves[m.from + m.count + i].sub(k.curves[m.from + i]), w)
+            all += w
+        }
+        return p.add(by.mul(1.0 / all))
+    }
+    if m.kind == ROLL {
+        let a = TAU * (p.dot(m.way) / m.b - m.phase)
+        return p.go(m.way, -0.55 * m.a * cos(a)).go(m.way.side(), m.a * sin(a))
+    }
+    k.skinned(m, p)
+}
+
+fn Pad.tangent(k: Pad, from: u64, count: u64, i: u64) -> V2 {
+    let a = if i >= 2 { i - 2 } else { 0 }
+    k.curves[from + umin(i + 2, count - 1)].sub(k.curves[from + a]).norm()
+}
+fn Pad.skinned(k: Pad, m: Motion, p: V2) -> V2 {
+    let best: f32 = 1.0e12
+    let at: u64 = 0
+    for i in k.lane_from..umin(k.lane_to, m.count) {
+        let d = k.curves[m.from + i].sub(p)
+        let e = d.dot(d)
+        if e < best { best = e; at = i }
+    }
+    let a = at
+    let along = p.sub(k.curves[m.from + at]).dot(k.tangent(m.from, m.count, at))
+    if along < 0.0 && at > 0 { a = at - 1 }
+    let b = umin(a + 1, m.count - 1)
+    let p0 = k.curves[m.from + a]
+    let p1 = k.curves[m.from + b]
+    let seg = p1.sub(p0)
+    let raw = if b > a { p.sub(p0).dot(seg) / max(seg.dot(seg), 0.0001) } else { 0.0 }
+    let t = sat(raw)
+    let way = k.tangent(m.from, m.count, a).lerp(k.tangent(m.from, m.count, b), t).norm()
+    let d = p.sub(p0.lerp(p1, t))
+    let u = d.dot(way)
+    let v = d.dot(way.side()) * (1.0 + m.a * sin(TAU * (m.b * (f(a) + t) / f(m.count) - m.phase)))
+    let to = m.from + m.count
+    let way2 = k.tangent(to, m.count, a).lerp(k.tangent(to, m.count, b), t).norm()
+    k.curves[to + a].lerp(k.curves[to + b], t).go(way2, u).go(way2.side(), v)
+}
+
+pub fn Pad.beat(k: Pad, times: f32, phase: f32) -> f32 { if k.live() { sin(TAU * (k.cut.reel.t * times + phase)) } else { 0.0 } }
+pub fn Pad.flow(k: Pad, times: f32, phase: f32) -> f32 { std.f32.fract(k.cut.reel.t * times + phase + 8.0) }
+pub fn Pad.flit(k: Pad, times: f32, seed: u32) -> f32 {
+    if !k.live() { return 0.0 }
+    let r = times / TAU
+    let a = k.cut.reel.t * TAU
+    noise2(cos(a) * r + 40.5, sin(a) * r + 40.5, seed ^ 0x3A11) * 1.35
+}
+pub fn swell(u: f32, a: f32, b: f32) -> f32 { step(0.0, a, u) * step(1.0, 1.0 - b, u) }
+@derive(Copy)
+pub struct Acting { pub near: f32 = 0.0, pub far: f32 = 0.0, pub left: f32 = 0.0, pub right: f32 = 0.0, pub bob: f32 = 0.0, pub nod: f32 = 0.0, pub load: f32 = 1.0 }
+pub fn walk(pace: f32, much: f32) -> Acting {
+    let s = sin(TAU * pace)
+    Acting { left: much * (0.40 * s - 0.26), right: much * (0.26 - 0.40 * s), bob: -2.6 * much * abs(s) + 1.2 * much, far: 0.30 * much * s, near: 0.0, nod: 0.03 * much * sin(TAU * 2.0 * pace) }
+}
+pub fn Pad.ruffle(k: Pad, p: V2, much: f32) -> f32 {
+    if !k.live() { return 0.0 }
+    much * (0.66 * k.beat(3.0, -p.x / 900.0 - p.y / 620.0) + 0.34 * k.beat(8.0, -p.x / 260.0 - p.y / 340.0))
+}
+pub fn stroll(u: f32) -> (f32, f32, f32) {
+    let along = step(0.05, 0.42, u) - step(0.55, 0.92, u)
+    let face = 1.0 - 2.0 * step(0.455, 0.515, u) + 2.0 * step(0.945, 0.995, u)
+    let much = step(0.03, 0.09, u) * step(0.44, 0.38, u) + step(0.53, 0.59, u) * step(0.94, 0.88, u)
+    (along, face, much)
+}
+pub fn chop(u: f32) -> f32 {
+    if u < 0.14 { return 0.78 - 0.12 * sin(PI * u / 0.14) }
+    if u < 0.80 { return mix(0.78, -0.95, step(0.14, 0.74, u)) }
+    mix(-0.95, 0.78, power(fit((u - 0.80) / 0.14, 0.0, 1.0), 1.8))
+}
+fn Place.hand(p: Place) -> f32 { if p.x.x * p.y.y - p.x.y * p.y.x < 0.0 { -1.0 } else { 1.0 } }
+
+pub fn Pad.now(k: Pad) -> f32 { k.cut.reel.t }
+fn bump(u: f32, a: f32, b: f32, c: f32) -> f32 { step(a, b, u) * step(c, b, u) }
+pub fn Pad.throb(k: Pad) -> f32 {
+    if !k.live() { return 0.0 }
+    let u = k.flow(8.0, 0.0)
+    bump(u, 0.0, 0.10, 0.30) + 0.55 * bump(u, 0.30, 0.40, 0.66)
+}
+pub fn Pad.wink(k: Pad, times: u64, seed: u32) -> f32 {
+    if !k.live() { return 1.0 }
+    let open: f32 = 1.0
+    for i in 0..times {
+        let at = (f(i) + 0.15 + 0.7 * unit(hash2(seed, i.to_u32() + 3))) / f(times)
+        let d = k.cut.reel.t - at
+        d = (d - floor(d + 0.5)) * 10.0
+        open = min(open, if d < 0.0 { step(0.0, -0.17, d) } else { step(0.07, 0.36, d) })
+    }
+    mix(0.07, 1.0, open)
+}
+pub fn Pad.glance(k: Pad, times: u64, seed: u32) -> V2 {
+    if !k.live() { return V2 {} }
+    let x = k.cut.reel.t * f(times) + unit(hash2(seed, 77))
+    let i = floor(x)
+    let t = step(0.0, 0.20 * f(times) / 10.0, x - i)
+    let n = times.to_u32()
+    let a = i.to_u32() % n
+    look_to(hash2(seed, (a + n - 1) % n)).lerp(look_to(hash2(seed, a)), t)
+}
+pub fn Pad.lick(k: Pad, times: u64, seed: u32) -> f32 {
+    if !k.live() { return 1.0 }
+    let out: f32 = 0.0
+    for i in 0..times {
+        let at = (f(i) + 0.1 + 0.8 * unit(hash2(seed, i.to_u32() + 31))) / f(times)
+        let d = k.cut.reel.t - at
+        d = (d - floor(d)) * 10.0
+        if d < 1.0 { out = max(out, swell(d, 0.22, 0.26)) }
+    }
+    max(out, 0.02)
+}
+pub fn Pad.gaze_at(k: Pad, seed: u32, to: V2) -> V2 {
+    if !k.live() { return V2 {} }
+    let stops: [V2; 4] = [V2 {}, look_to(hash2(seed, 1)), to, look_to(hash2(seed, 2))]
+    let x = k.cut.reel.t * 4.0 + 0.5 + 0.10 * sway(hash2(seed, 9))
+    let i = floor(x)
+    let a = i.to_u64() % 4
+    stops[(a + 3) % 4].lerp(stops[a], step(0.0, 0.09, x - i))
+}
+pub fn Pad.kindle(mut k: Pad, foot: V2, high: f32, seed: u32) {
+    let a = 0.30 * k.flit(17.0, seed) + 0.06 * k.beat(3.0, unit(hash(seed)))
+    let b = k.flit(19.0, seed ^ 0x77)
+    k.lean(foot, foot.add(v2(0.0, -high)), a)
+    k.press(foot, v2(0.0, -1.0), 1.04 + 0.36 * b, 1.0 - 0.16 * b)
+}
+pub fn Pad.wind(k: Pad, p: V2, much: f32) -> f32 {
+    if !k.live() { return 0.0 }
+    let h = unit(hash2((p.x + 4000.0).to_u32(), (p.y + 4000.0).to_u32()))
+    much * (0.64 * k.beat(2.0, p.y / 2600.0 - p.x / 1300.0) + 0.36 * k.beat(5.0, h))
+}
+pub fn Pad.pose(k: Pad, times: u64, seed: u32) -> f32 { k.glance(times, seed).x }
+pub fn Pad.pulse(mut k: Pad, o: V2, size: f32) { k.press(o, v2(1.0, 0.0), size, size) }
+pub fn Pad.alone(mut k: Pad, seed: u32) -> u32 {
+    let was = k.luck.s
+    if k.live() { k.luck = dice(seed) }
+    was
+}
+pub fn Pad.back_to(mut k: Pad, was: u32) { if k.live() { k.luck = Dice { s: was } } }
+fn look_to(h: u32) -> V2 { if unit(h) < 0.34 { V2 {} } else { let a = unit(hash(h + 1)) * TAU; v2(cos(a), sin(a) * 0.5) } }
+
+pub fn Pad.recall_count(mut k: Pad, count: u64) -> u64 {
+    if !k.live() { return count }
+    let i = k.cut.reel.asked
+    k.cut.reel.asked += 1
+    if i < k.cut.reel.finds.len() { return k.cut.reel.finds[i].count }
+    k.cut.reel.finds.push(Find { list: [], count, luck: 0 })
+    count
+}
