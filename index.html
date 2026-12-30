@@ -9,9 +9,18 @@
   <meta property="og:description" content="Nine gothic statues with large crayon drawings around them, all made by code. Each one has a ten-second loop.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://kevintngo.github.io/statue-doodles/">
-  <meta property="og:image" content="https://kevintngo.github.io/statue-doodles/pictures/web/1-seraph.jpg">
-  <meta property="og:image:alt" content="A marble girl with closed eyes and her hands crossed on her heart. Four black wings full of open eyes spread behind her, around a dark stained-glass sun, with a row of candles below.">
+  <meta property="og:site_name" content="Statue Doodles">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:image" content="https://kevintngo.github.io/statue-doodles/site/share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Four of the pictures side by side: a marble girl with wings full of eyes, a bronze lion, an obsidian cat and a broken porcelain head.">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Statue Doodles">
+  <meta name="twitter:description" content="Nine gothic statues with large crayon drawings around them, all made by code. Each one has a ten-second loop.">
+  <meta name="twitter:image" content="https://kevintngo.github.io/statue-doodles/site/share.jpg">
+  <link rel="canonical" href="https://kevintngo.github.io/statue-doodles/">
   <meta name="theme-color" content="#181616">
   <link rel="icon" href="site/icon.png">
   <link rel="stylesheet" href="site/style.css">
@@ -26,30 +35,30 @@
       <p>Everything is code, written in <a href="https://blood-lang.org">Blood</a>. The statues are sculpted and lit in 3D, and the drawings are made stroke by stroke.</p>
       <nav aria-label="Pictures">
         <ul>
-          <li><a href="#seraph">Seraph</a></li>
-          <li><a href="#gate">The Gate</a></li>
-          <li><a href="#medusa">Medusa</a></li>
-          <li><a href="#sleeper">Sleeper</a></li>
-          <li><a href="#nine-lives">Nine Lives</a></li>
-          <li><a href="#lovers">Lovers</a></li>
-          <li><a href="#hounds">Hounds</a></li>
-          <li><a href="#drowned">Drowned</a></li>
-          <li><a href="#bitten-moon">The Bitten Moon</a></li>
+          <li><a href="#seraph"><img src="pictures/small/1-seraph.jpg" width="600" height="800" alt="Seraph"></a></li>
+          <li><a href="#gate"><img src="pictures/small/6-gate.jpg" width="600" height="800" alt="The Gate"></a></li>
+          <li><a href="#medusa"><img src="pictures/small/2-medusa.jpg" width="600" height="800" alt="Medusa"></a></li>
+          <li><a href="#sleeper"><img src="pictures/small/3-sleeper.jpg" width="600" height="800" alt="Sleeper"></a></li>
+          <li><a href="#nine-lives"><img src="pictures/small/7-nine-lives.jpg" width="600" height="800" alt="Nine Lives"></a></li>
+          <li><a href="#lovers"><img src="pictures/small/4-lovers.jpg" width="600" height="800" alt="Lovers"></a></li>
+          <li><a href="#hounds"><img src="pictures/small/8-hounds.jpg" width="600" height="800" alt="Hounds"></a></li>
+          <li><a href="#drowned"><img src="pictures/small/5-drowned.jpg" width="600" height="800" alt="Drowned"></a></li>
+          <li><a href="#bitten-moon"><img src="pictures/small/9-bitten-moon.jpg" width="600" height="800" alt="The Bitten Moon"></a></li>
+          <li><a class="more" href="#main"><span aria-hidden="true">↓</span><span class="unseen">See all nine pictures</span></a></li>
         </ul>
       </nav>
     </div>
     <section class="film" aria-labelledby="film-title">
-      <h2 id="film-title">The film</h2>
+      <h2 id="film-title" class="unseen">The film</h2>
       <video id="film" controls playsinline preload="none" width="1080" height="1440" poster="site/film.jpg" aria-labelledby="film-title" aria-describedby="film-note">
         <source src="site/film.mp4" type="video/mp4">
         <track kind="captions" src="site/captions.vtt" srclang="en" label="English">
         <track kind="descriptions" src="site/descriptions.vtt" srclang="en" label="Spoken descriptions">
         <a href="site/film.mp4">Download the film (MP4)</a>
       </video>
-      <p id="film-note">All nine in 36 seconds, with a waltz for piano and cellos.</p>
-      <p id="speech" hidden><button type="button" id="describe" aria-pressed="false">Spoken descriptions</button></p>
+      <p id="film-note">All nine in 36 seconds, set to a waltz.</p>
       <details>
-        <summary>What the film shows</summary>
+        <summary>Film description and spoken version</summary>
         <ol>
               <li>A marble girl before black wings full of eyes.</li>
               <li>A bronze lion. A giant key turns.</li>
@@ -62,8 +71,10 @@
               <li>A wolf bites a crystal moon.</li>
               <li>All nine pictures, moving together on one wall.</li>
         </ol>
+        <p id="speech" hidden><button type="button" id="describe" aria-pressed="false">Spoken descriptions</button></p>
       </details>
     </section>
+    <a class="down" href="#main">Scroll down for all nine pictures <span aria-hidden="true">↓</span></a>
   </header>
   <main id="main" tabindex="-1">
     <section aria-labelledby="pictures-title">
