@@ -18,7 +18,7 @@ const SHOTS: [Shot; 9] = [
     Shot { n: 7, from: 2.0 }
     Shot { n: 5, from: 2.6 }
     Shot { n: 8, from: 0.4 }
-    Shot { n: 9, from: 6.4 }
+    Shot { n: 9, from: 7.3 }
 ]
 @derive(Copy)
 struct Cell { n: u64, from: f32 }

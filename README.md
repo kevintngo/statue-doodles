@@ -57,7 +57,7 @@ It is 1080 x 1440, exactly ten seconds long, and ends where it began.
 ./showcase.sh showcase.mp4
 ```
 
-This makes one film of all nine moving pictures, three to five seconds each, with its own soundtrack: a slow waltz for piano and cellos. The music is written note by note in `src/music/tune.blood`. The film takes its cuts from the same notes, so every picture changes on a downbeat. A smaller copy is in [`site/film.mp4`](site/film.mp4).
+This makes one film of all nine moving pictures, about three seconds each, with its own soundtrack: a slow waltz for piano and cellos. The music is written note by note in `src/music/tune.blood`. The film takes its cuts from the same notes, so every picture changes on a downbeat. A smaller copy is in [`site/film.mp4`](site/film.mp4).
 
 The instruments are real recordings, free of any copyright (CC0 1.0): the Steinway B grand piano from the [Versilian Community Sample Library](https://github.com/sgossner/VCSL), and the cellos from [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE). They are too big for this repository. To play the piece yourself, put them in `.tools/notes` as raw 16-bit stereo at 48 kHz, with the names `src/music/players.blood` asks for.
 
